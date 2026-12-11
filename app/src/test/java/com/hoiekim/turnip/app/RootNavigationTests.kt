@@ -1,17 +1,53 @@
 package com.hoiekim.turnip.app
 
+import com.hoiekim.turnip.contribution.TrickVocabulary
 import com.hoiekim.turnip.designsystem.GalleryGrid
 import com.hoiekim.turnip.foundation.CGRect
 import com.hoiekim.turnip.foundation.CGSize
+import com.hoiekim.turnip.profile.ClipLibrary
+import com.hoiekim.turnip.profile.LibrarySave
+import com.hoiekim.turnip.trickdetection.TrickWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.Instant
+import java.util.UUID
 
 /**
  * The root screen's layout decisions, each a pure function of one input: the page the app opens on, whether the safe
  * area holds a vertical bar and on which side, and how many columns the gallery lays out across a width.
  */
 class RootNavigationTests {
+    // Landing page
+
+    /** An in-memory library: nothing read from or written to disk. */
+    private fun makeLibrary(): ClipLibrary =
+        ClipLibrary(fileURL = null, vocabulary = { TrickVocabulary.seed }, announce = { })
+
+    @Test
+    fun testOpensOnTheGalleryBeforeAnyClipIsSaved() {
+        assertEquals(MainTab.home, MainTab.landing(makeLibrary()))
+    }
+
+    @Test
+    fun testOpensOnTheProfileOnceAClipIsSaved() {
+        val library = makeLibrary()
+        val clip = LibrarySave.Clip(
+            id = UUID.randomUUID(),
+            window = TrickWindow(startTime = 4.0, endTime = 5.5),
+            exportAssetID = "export-1",
+            names = emptyList(),
+            isMe = true,
+            isAutoDetected = true,
+            proposal = null,
+        )
+        library.record(
+            LibrarySave(sourceAssetID = "source-1", sourceDuration = 30.0, clips = listOf(clip)),
+            sourceRecordedAt = Instant.now(),
+        )
+        assertEquals(MainTab.profile, MainTab.landing(library))
+    }
+
     // Vertical bar
 
     @Test
