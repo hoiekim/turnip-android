@@ -1,5 +1,7 @@
 package com.hoiekim.turnip.clipeditor
 
+import androidx.media3.common.C
+import androidx.media3.common.Format
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGFloat
 import com.hoiekim.turnip.foundation.CGPoint
@@ -16,10 +18,9 @@ import kotlin.math.sin
  * The editor's follow preview: the pan a blend of generations draws for a frame, the weights the view animates between
  * them, and where the video layer goes.
  *
- * The Swift suite's three composition and compositor cases (`testTheCompositionDrawsWithinTheCap`,
- * `testTheCompositorDrawsEveryOrientationUpright`, `testTheCompositorTonemapsOnlyAnHDRFrame`) test
- * `PreviewFrames.composition` and `PreviewCompositor`, which aren't ported: ExoPlayer draws every orientation upright
- * and tone maps HDR itself, so there is nothing of ours to test.
+ * Of the Swift suite's three composition and compositor cases, the composition's size and the compositor's choice of
+ * tone mapping are here; drawing a frame needs the GPU, so the orientation case and the drawn colours are
+ * `FollowPreviewDeviceTests`'.
  */
 class FollowPreviewTests {
     /** A pan that moves the picture 200 px left between 1 s and 2 s, one step per 30 fps frame. */
@@ -217,6 +218,37 @@ class FollowPreviewTests {
             framing = PreviewFraming.identity,
         )
         assertEquals(CGAffineTransform.identity, unshifted.transform)
+    }
+
+    /**
+     * The editor's frames are drawn at the displayed frame's size, a frame larger than the cap scaled down to it
+     * (iOS's composition render size). The decoder turns them upright, so the size follows the turned frame.
+     */
+    @Test
+    fun testTheCompositionDrawsWithinTheCap() {
+        for ((natural, scale) in listOf(CGSize(1920.0, 1080.0) to 1.0, CGSize(3840.0, 2160.0) to 0.5)) {
+            val transform = CGAffineTransform(0.0, 1.0, -1.0, 0.0, 1080.0 * natural.width / 1920, 0.0)
+            val track = VideoTrackGeometry(naturalSize = natural, preferredTransform = transform)
+            val size = PreviewFrames.renderSize(track)
+            assertEquals(track.displayedSize.width * scale, size.width, 1.0)
+            assertEquals(track.displayedSize.height * scale, size.height, 1.0)
+            assertEquals(size.height, maxOf(size.width, size.height), 0.0)
+        }
+    }
+
+    /**
+     * Only an HDR frame (HLG or PQ) is tone mapped; a standard-range frame comes through as the GPU samples it. A GPU
+     * that can't read the decoded YUV draws an HDR frame untouched too. The drawing itself is
+     * `FollowPreviewDeviceTests`' (`testTheCompositorKeepsAStandardRangeFrame`, `testTheCompositorTonemapsAnHDRFrame`,
+     * and the orientation case, `testTheCompositorDrawsEveryOrientationUpright`).
+     */
+    @Test
+    fun testTheCompositorTonemapsOnlyAnHDRFrame() {
+        assertEquals(PreviewCompositor.Shader.STANDARD, PreviewCompositor.shader(C.COLOR_TRANSFER_SDR, true))
+        assertEquals(PreviewCompositor.Shader.STANDARD, PreviewCompositor.shader(Format.NO_VALUE, true))
+        assertEquals(PreviewCompositor.Shader.TONE_MAPPING, PreviewCompositor.shader(C.COLOR_TRANSFER_HLG, true))
+        assertEquals(PreviewCompositor.Shader.TONE_MAPPING, PreviewCompositor.shader(C.COLOR_TRANSFER_ST2084, true))
+        assertEquals(PreviewCompositor.Shader.STANDARD, PreviewCompositor.shader(C.COLOR_TRANSFER_HLG, false))
     }
 
     /** SwiftUI's `.easeInOut`: the cubic Bézier through (0.42, 0) and (0.58, 1). */
