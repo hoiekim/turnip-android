@@ -7,3 +7,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class TrickWindow(val startTime: TimeInterval, val endTime: TimeInterval)
+
+data class NormalizedRect(val minX: Float, val maxX: Float, val minY: Float, val maxY: Float)
+
+data class ClipSpec(val window: TrickWindow)

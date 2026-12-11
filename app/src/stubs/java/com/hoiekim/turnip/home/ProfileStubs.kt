@@ -20,3 +20,7 @@ class PhotoVideoResolver {
         fun deleteTemporaryExport(asset: URI): Unit = TODO("stub")
     }
 }
+
+sealed class VideoResolutionError : Exception() {
+    class ICloudDownloadFailed(val underlying: Throwable?) : VideoResolutionError()
+}

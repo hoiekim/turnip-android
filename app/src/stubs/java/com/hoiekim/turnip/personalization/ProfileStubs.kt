@@ -1,6 +1,7 @@
 package com.hoiekim.turnip.personalization
 
 import com.hoiekim.turnip.profile.LibrarySave
+import com.hoiekim.turnip.trickmodel.WindowEmbeddings
 
 // Stubs for the profile part (docs/PORTING.md §7): deleted at merge, replaced by the real port.
 
@@ -12,4 +13,10 @@ class PersonalLayer {
     companion object {
         val shared: PersonalLayer get() = TODO("stub")
     }
+}
+
+/** TurnipTests/PersonalKeepLayerTests.swift's `KeepFixture`, a test helper of the personalization tests. */
+object KeepFixture {
+    fun run(scores: List<Float>, axes: List<Int>, version: String = "v1", personID: Int? = null): WindowEmbeddings =
+        TODO("stub")
 }
