@@ -596,7 +596,7 @@ class ClipListTests {
         assertEquals(item.window, source.window)
         assertEquals(item.cropRect, source.cropRect)
         assertEquals(item.followCrop, source.followCrop)
-        assertSame(asset, source.asset)
+        assertEquals(asset.toString(), source.asset)
     }
 
     /**

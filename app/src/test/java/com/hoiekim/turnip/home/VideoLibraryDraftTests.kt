@@ -89,7 +89,7 @@ class VideoLibraryDraftTests {
         val video = unwrap(model.path.lastOrNull())
         assertEquals(draft.id, video.draftID)
         assertEquals(draft.assetIdentifier, video.assetIdentifier)
-        assertEquals(store.videoURL(draft.id)?.toURI(), video.asset)
+        assertEquals(store.videoURL(draft.id)?.toURI(), video.asset.url)
         assertNull(video.detectedClips)
         assertNull(video.draftClips)
     }

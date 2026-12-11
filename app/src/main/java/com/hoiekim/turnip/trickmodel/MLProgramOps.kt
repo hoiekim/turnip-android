@@ -146,7 +146,7 @@ internal object MLProgramOps {
 
     // MARK: - Element types
 
-    /** `cast` to fp16 or fp32, the two the fp16 pass inserts; [MLProgram] rounds an fp16 result. */
+    /** `cast` to fp16 or fp32, the two the fp16 pass inserts; both keep float32 values ([MLProgram]). */
     private fun cast(context: Context): MLProgram.Kernel = with(context) {
         val x = input("x")
         when (val dtype = string("dtype")) {

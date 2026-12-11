@@ -1,3 +1,4 @@
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
@@ -161,6 +162,11 @@ android {
             isReturnDefaultValues = true
             all {
                 it.maxHeapSize = "1g"
+                // The JVM test host's sandbox (`foundation.JvmTestHost`): where a test that reaches a `.shared`
+                // store writes, as XCTest's app host gives the iOS tests a sandbox. Emptied before every run.
+                val hostRoot = layout.buildDirectory.dir("tmp/jvmTestHost/${it.name}").get().asFile.absolutePath
+                it.systemProperty("turnip.jvmTestRoot", hostRoot)
+                it.doFirst { File(hostRoot).deleteRecursively() }
             }
         }
     }

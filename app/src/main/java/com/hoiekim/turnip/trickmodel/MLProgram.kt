@@ -18,9 +18,11 @@ import java.io.File
  * - [modelDescription] is the spec's description: the inputs and outputs by name, and the export's
  *   `metadata.userDefined` (`turnip.classes`, `turnip.window_frames`, `turnip.window_stride`), what `TrickModel` reads
  *   from Core ML's `MLModel.modelDescription` on iOS.
- * - [prediction] runs the program's `main` function op by op ([MLProgramOps]). Each op computes in float32 and its
- *   result is rounded to the precision its output is typed with, so the fp16 part of the export (everything before
- *   standardization) is rounded through binary16 at every step, as Core ML's fp16 run rounds it.
+ * - [prediction] runs the program's `main` function op by op ([MLProgramOps]), every op in float32, fp16-typed
+ *   results included: the precision Core ML's CPU path evaluates an fp16 program at, which is what the iOS tests run
+ *   on. Rounding the fp16 part (everything before standardization) through binary16 at every step instead moves a
+ *   borderline window across the 0.5 proposal bar the iOS expectations were measured on
+ *   (`TrickModelLoadingTests.detectionHandsTheKeepLayerTheBand`). Weights stored as fp16 keep their stored values.
  *
  * Loading is the counterpart of Core ML's compile: every op is checked and prepared up front, so a package with an op
  * or a parameter this interpreter doesn't run fails to load ([TrickModelError.DescriptorMissing]) and the loader
@@ -209,15 +211,16 @@ class MLProgram private constructor(
             return if (safe) components.fold(directory) { parent, name -> File(parent, name) } else null
         }
 
-        /** The op's result in the type its output declares: fp16 values rounded, rank and fixed sizes checked. */
+        /**
+         * The op's result in the type its output declares, rank and fixed sizes checked. An fp16 result keeps its
+         * float32 values (see the class comment).
+         */
         private fun conform(result: MLTensor, type: MLModelSpec.TensorType, what: String): MLTensor {
             checkShape(result.dims, type, what)
             return when (type.dataType) {
                 MLModelSpec.FLOAT16 -> {
                     val values = result.floats ?: failed("$what is ${result.dataType}, declared fp16")
-                    MLTensor(MLTensor.DataType.float16, result.dims, floats = FloatArray(values.size) {
-                        Float16.round(values[it])
-                    })
+                    MLTensor(MLTensor.DataType.float16, result.dims, floats = values)
                 }
                 MLModelSpec.FLOAT32 -> {
                     if (!result.isFloat) failed("$what is ${result.dataType}, declared fp32")

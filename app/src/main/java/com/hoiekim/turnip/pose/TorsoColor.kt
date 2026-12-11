@@ -49,7 +49,10 @@ data class LabColor(
                 green = encoded(linearGreen),
                 blue = encoded(linearBlue),
                 alpha = 1f,
-                colorSpace = ColorSpaces.Srgb,
+                // Extended sRGB, not sRGB: Compose packs an sRGB colour into 8 bits a channel, which moves a Lab
+                // colour by more than `ClipFilter`'s distances resolve; the extended space is kept in half floats,
+                // closer to the floats a CGColor holds.
+                colorSpace = ColorSpaces.ExtendedSrgb,
             )
         }
 
@@ -139,7 +142,7 @@ data class LabColor(
  */
 fun LabColor(color: Color): LabColor? {
     val converted = try {
-        color.convert(ColorSpaces.Srgb)
+        color.convert(ColorSpaces.ExtendedSrgb)
     } catch (_: IllegalArgumentException) {
         return null
     }
