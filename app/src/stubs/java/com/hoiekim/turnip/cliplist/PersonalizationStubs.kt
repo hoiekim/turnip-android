@@ -45,9 +45,9 @@ class ClipListViewModel(
     duration: TimeInterval,
     exportClip: suspend (ClipSpec, URI, File, (Double) -> Unit) -> File = TODO("stub"),
     saveToPhotos: suspend (File, String?) -> String = TODO("stub"),
-    recordSaved: (LibrarySave) -> List<EarnedAchievement> = TODO("stub"),
+    recordSaved: RecordSavedClips = TODO("stub"),
     storePose: suspend (List<PoseFrameResult>, TimeInterval) -> String? = TODO("stub"),
-    rankNames: (ClipEmbedding?, ModelProposal?, List<String>, List<ClipName>) -> PersonalSuggestions = TODO("stub"),
+    rankNames: RankClipNames = TODO("stub"),
     recentNames: () -> List<String> = TODO("stub"),
     makeDirectory: () -> File = TODO("stub"),
     settingsProvider: () -> TurnipSettings = TODO("stub"),
@@ -64,3 +64,14 @@ class ClipListViewModel(
 
     suspend fun save(): Boolean = TODO("stub")
 }
+
+/** Turnip/ClipList/ClipListViewModel.swift */
+typealias RecordSavedClips = (LibrarySave) -> List<EarnedAchievement>
+
+/** Turnip/ClipList/ClipListViewModel.swift */
+typealias RankClipNames = (
+    embedding: ClipEmbedding?,
+    proposal: ModelProposal?,
+    used: List<String>,
+    given: List<ClipName>,
+) -> PersonalSuggestions
