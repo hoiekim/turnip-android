@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # The workflow pins actions to commit SHAs; without this the pins rot
+  # silently instead of arriving as a reviewable bump.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  # gradle/libs.versions.toml is the one place library and plugin versions
+  # live; Dependabot reads it and the wrapper properties.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
