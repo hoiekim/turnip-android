@@ -117,7 +117,7 @@ fun TrickClipsView(
     val statusCorner = shape.statusCorner
     val coroutineScope = rememberCoroutineScope()
 
-    val currentScope = TrickGallery.Scope(filter = scope.filter, day = scope.day, trickKey = mergedKey ?: scope.trickKey)
+    val currentScope = scope.copy(trickKey = mergedKey ?: scope.trickKey)
 
     // Read from the library each time, so a clip renamed or deleted on the Clip view leaves this grid when it comes
     // back.
@@ -293,7 +293,11 @@ fun TrickClipsView(
             )
         }
     }
-    ErrorAlert(title = "Couldn't delete the videos", message = removalFailure, onMessageChange = { removalFailure = it })
+    ErrorAlert(
+        title = "Couldn't delete the videos",
+        message = removalFailure,
+        onMessageChange = { removalFailure = it },
+    )
 }
 
 /** [TrickClipsView]'s statics: what its bar says and what its selection holds. */

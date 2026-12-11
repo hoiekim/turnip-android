@@ -161,7 +161,11 @@ private fun Tricks(progress: List<TrickProgress>, push: (ProfileRoute) -> Unit) 
         SectionHeader("By trick")
         TwoColumns(items = progress) { trick ->
             if (trick.reps > 0) {
-                val scope = TrickGallery.Scope(filter = TrickGallery.Filter.mine, day = null, trickKey = trick.trick.key)
+                val scope = TrickGallery.Scope(
+                    filter = TrickGallery.Filter.mine,
+                    day = null,
+                    trickKey = trick.trick.key,
+                )
                 AchievementTile(
                     progress = trick,
                     modifier = Modifier

@@ -302,7 +302,11 @@ object ProfileView {
 
     /** The gallery's line when its filter keeps no named clip. */
     fun galleryEmptyMessage(filter: TrickGallery.Filter): String =
-        if (filter == TrickGallery.Filter.mine) "No named clips of yours yet." else "No named clips of someone else yet."
+        if (filter == TrickGallery.Filter.mine) {
+            "No named clips of yours yet."
+        } else {
+            "No named clips of someone else yet."
+        }
 
     /** Where a pushed screen's saved state is kept: one per place in the stack and route there. */
     internal fun stateKey(path: List<ProfileRoute>): String = "${path.size}/${path.lastOrNull()}"

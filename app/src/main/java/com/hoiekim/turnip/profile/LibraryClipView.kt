@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,8 +70,8 @@ import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.TurnipTheme
 import com.hoiekim.turnip.designsystem.touchTarget
 import com.hoiekim.turnip.designsystem.weight
-import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.foundation.CGFloat
+import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.media.BareVideoPlayerView
 import com.hoiekim.turnip.media.VideoScrubBar
 import com.hoiekim.turnip.nameclips.ClipNamingActions
@@ -352,7 +351,9 @@ fun LibraryClipView(
             ScreenHeaderBand(
                 Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    ),
             ) {
                 backButton()
                 Spacer(Modifier.weight(1f))
@@ -489,7 +490,9 @@ private fun LibraryClipStage(
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
+                ),
         ) {
             Box(
                 Modifier
