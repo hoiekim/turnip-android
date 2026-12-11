@@ -14,6 +14,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hoiekim.turnip.home.HomeExpansionContainer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +37,7 @@ class VerticalBarHostingTests {
             HomeExpansionContainer(sourceFrame = { null }, thumbnail = null, initialAspectRatio = null) { _ -> probe() }
         }
 
-        assertEquals(VerticalBar(HorizontalEdge.trailing, 84.0), barRead(leftDp = 0, rightDp = 84))
+        assertBar(VerticalBar(HorizontalEdge.trailing, 84.0), barRead(leftDp = 0, rightDp = 84))
     }
 
     @Test
@@ -56,9 +57,19 @@ class VerticalBarHostingTests {
     fun testAViewReachingPastTheSafeAreaIsHandedTheBarMeasuredAroundIt() {
         host { probe -> Box(Modifier.fillMaxSize()) { MeasuresVerticalBar { probe() } } }
 
-        assertEquals(VerticalBar(HorizontalEdge.trailing, 84.0), barRead(leftDp = 0, rightDp = 84))
-        assertEquals(VerticalBar(HorizontalEdge.leading, 84.0), barRead(leftDp = 84, rightDp = 0))
+        assertBar(VerticalBar(HorizontalEdge.trailing, 84.0), barRead(leftDp = 0, rightDp = 84))
+        assertBar(VerticalBar(HorizontalEdge.leading, 84.0), barRead(leftDp = 84, rightDp = 0))
         assertNull(barRead(leftDp = 0, rightDp = 0))
+    }
+
+    /**
+     * [actual] is [expected] to within half a dp: the window carries its insets in whole pixels, so 84 dp reads back as
+     * 84.19 at a density of 2.625 (420 dpi).
+     */
+    private fun assertBar(expected: VerticalBar, actual: VerticalBar?) {
+        assertNotNull("no bar read", actual)
+        assertEquals(expected.edge, actual!!.edge)
+        assertEquals(expected.width, actual.width, 0.5)
     }
 
     // Hosting
