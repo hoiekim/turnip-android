@@ -66,8 +66,11 @@ data class SampledFrame(
 data class VideoFrameSampler(val sampleRate: Int = targetSamplesPerSecond) {
     suspend fun sampleFrames(asset: AVURLAsset, handler: suspend (SampledFrame) -> Unit): Unit = TODO("stub")
 
-    suspend fun sampleFrames(asset: AVURLAsset, times: List<TimeInterval>, handler: suspend (SampledFrame) -> Unit): Unit =
-        TODO("stub")
+    suspend fun sampleFrames(
+        asset: AVURLAsset,
+        times: List<TimeInterval>,
+        handler: suspend (SampledFrame) -> Unit,
+    ): Unit = TODO("stub")
 
     companion object {
         const val targetSamplesPerSecond: Int = 10
