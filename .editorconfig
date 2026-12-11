@@ -1,0 +1,26 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+# Every Swift type is module-wide; wildcard imports of the app's own packages stand in for that (docs/PORTING.md §1).
+ij_kotlin_packages_to_use_import_on_demand = com.hoiekim.turnip.**
+# Enum cases keep their Swift names verbatim, lowerCamel (docs/PORTING.md §2).
+ktlint_standard_enum-entry-name-case = disabled
+# Composables are PascalCase functions; property names mirror Swift's (CGRect.nullRect, `shared`).
+ktlint_function_naming_ignore_when_annotated_with = Composable
+ktlint_standard_property-naming = disabled
+ktlint_code_style = ktlint_official
+
+[*.{xml,yml,yaml,json}]
+indent_style = space
+indent_size = 2

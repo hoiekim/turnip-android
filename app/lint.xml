@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Android Lint runs with warningsAsErrors, as SwiftLint runs with strict on iOS. Each opt-out records why. -->
+<lint>
+    <!-- Version bumps arrive through Dependabot pull requests; a newer release existing is not a defect in the code. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <!-- The app is English-only, as the iOS app is; strings live beside the code that shows them. -->
+    <issue id="MissingTranslation" severity="ignore" />
+    <!-- Media3's unstable APIs (Transformer effects, MatrixTransformation, frame metadata) are opted into
+         project-wide, as Media3's own guide recommends, instead of an annotation at every call site. -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.media3.common.util.UnstableApi" />
+    </issue>
+</lint>

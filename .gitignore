@@ -1,0 +1,29 @@
+# Gradle and Android Studio
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# The pose model is a 9.6 MB binary fetched by scripts/download-model.sh, never committed.
+app/src/main/assets/models/*.tflite
+
+# Signing and API credential material.
+*.jks
+*.keystore
+*.p12
+*.pem
+*.p8
+keystore.properties
+google-services.json
+.env
+.env.*
+
+# Detection-evaluation footage is recordings of real people; it never goes in the repository.
+turnip-eval/
+
+.DS_Store

@@ -1,0 +1,243 @@
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+/** The https base URL of turnip-farm, as iOS's `TURNIP_FARM_ENDPOINT` Info.plist key. Blank hides every farm feature. */
+val farmEndpoint: String = providers.gradleProperty("turnip.farmEndpoint").getOrElse("https://turnip.hoie.kim")
+
+/** The OTA trick-model poll's base URL, as iOS's `TURNIP_MODEL_UPDATE_ENDPOINT`. Blank switches the poll off. */
+val modelUpdateEndpoint: String =
+    providers.gradleProperty("turnip.modelUpdateEndpoint").getOrElse("https://turnip.hoie.kim")
+
+/**
+ * The OAuth web client ID Sign in with Google asks Google for an ID token against — the Android counterpart of
+ * the Sign in with Apple capability. Blank leaves sign-in unavailable, so contributing can't be switched on.
+ */
+val googleServerClientId: String = providers.gradleProperty("turnip.googleServerClientId").getOrElse("")
+
+/**
+ * Fetches the MoveNet MultiPose Lightning model (Apache 2.0) into the app's assets and verifies its checksum, the
+ * same file and checksum as turnip-ios's `Turnip/Models/README.md`. The 9.6 MB binary is never committed. The app
+ * builds and runs without it, but nothing pose-related works, so a failed download warns instead of failing the
+ * build. Skipped with `--offline` or `-Pturnip.skipModelDownload=true`.
+ */
+abstract class DownloadPoseModel : DefaultTask() {
+    @get:OutputFile
+    abstract val target: RegularFileProperty
+
+    @get:Input
+    abstract val url: Property<String>
+
+    @get:Input
+    abstract val sha256: Property<String>
+
+    @get:Input
+    abstract val skip: Property<Boolean>
+
+    @TaskAction
+    fun download() {
+        val file = target.get().asFile
+        if (file.exists() && file.sha256() == sha256.get()) return
+        if (skip.get()) {
+            logger.warn("Pose model not downloaded (offline or skipped): $file. Pose analysis needs it.")
+            return
+        }
+        val partial = File(file.parentFile, file.name + ".part")
+        try {
+            file.parentFile.mkdirs()
+            var connection = URI(url.get()).toURL().openConnection() as HttpURLConnection
+            var redirects = 0
+            while (connection.responseCode in 300..399 && redirects < 10) {
+                val next = connection.getHeaderField("Location")
+                connection.disconnect()
+                connection = URI(connection.url.toString()).resolve(next).toURL()
+                    .openConnection() as HttpURLConnection
+                redirects++
+            }
+            check(connection.responseCode == 200) { "HTTP ${connection.responseCode}" }
+            connection.inputStream.use { input -> partial.outputStream().use { input.copyTo(it) } }
+            val actual = partial.sha256()
+            check(actual == sha256.get()) { "checksum $actual, expected ${sha256.get()}" }
+            partial.renameTo(file)
+            logger.lifecycle("Downloaded the pose model to $file")
+        } catch (e: Exception) {
+            partial.delete()
+            logger.warn("Could not download the pose model (${e.message}). See README.md to fetch it by hand.")
+        }
+    }
+
+    private fun File.sha256(): String = MessageDigest.getInstance("SHA-256").let { digest ->
+        inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+val downloadPoseModel = tasks.register<DownloadPoseModel>("downloadPoseModel") {
+    group = "turnip"
+    description = "Fetches and verifies the MoveNet MultiPose Lightning model into src/main/assets/models."
+    target.set(layout.projectDirectory.file("src/main/assets/models/movenet_multipose_lightning_float16.tflite"))
+    url.set("https://tfhub.dev/google/lite-model/movenet/multipose/lightning/tflite/float16/1?lite-format=tflite")
+    sha256.set("d4489f89e6bd6777a8b9a1a16189832131f84ff90d82fae729e670b84d7948dd")
+    skip.set(
+        providers.gradleProperty("turnip.skipModelDownload").map { it.toBoolean() }
+            .orElse(gradle.startParameter.isOffline),
+    )
+    outputs.upToDateWhen { target.get().asFile.exists() }
+}
+
+tasks.named("preBuild") { dependsOn(downloadPoseModel) }
+
+fun String.asBuildConfigString() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+android {
+    namespace = "com.hoiekim.turnip"
+    // Compose's current libraries compile against Android 17's QPR2 API surface (37.2); targetSdk stays at 36.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "com.hoiekim.turnip"
+        // Android 10: scoped storage and MediaStore's pending-item writes, the floor everything here is built on.
+        minSdk = 29
+        targetSdk = 36
+        // The release, iOS's MARKETING_VERSION; CI sets versionCode for store uploads.
+        versionCode = 1
+        versionName = "1.2"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "TURNIP_FARM_ENDPOINT", farmEndpoint.asBuildConfigString())
+        buildConfigField("String", "TURNIP_MODEL_UPDATE_ENDPOINT", modelUpdateEndpoint.asBuildConfigString())
+        buildConfigField("String", "TURNIP_GOOGLE_SERVER_CLIENT_ID", googleServerClientId.asBuildConfigString())
+
+        ndk {
+            // LiteRT ships these; x86_64 covers the emulator.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Debug-signed so `./gradlew installRelease` works out of the box; a store build signs with its own key.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+
+    androidResources {
+        // The pose model is memory-mapped straight out of the APK, which needs it stored uncompressed.
+        noCompress += listOf("tflite")
+    }
+
+    testOptions {
+        unitTests {
+            // android.util.Log and friends answer defaults in plain JVM tests instead of throwing.
+            isReturnDefaultValues = true
+            all {
+                it.maxHeapSize = "1g"
+            }
+        }
+    }
+
+    lint {
+        // The SwiftLint `--strict` counterpart: a warning fails the build too.
+        warningsAsErrors = true
+        abortOnError = true
+        checkDependencies = false
+        lintConfig = file("lint.xml")
+    }
+
+    sourceSets {
+        // Parallel porting: declarations a part needs from a domain not yet ported (docs/PORTING.md §7).
+        getByName("main").kotlin.directories.add("src/stubs/java")
+    }
+
+    packaging {
+        resources {
+            excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/LICENSE*", "META-INF/NOTICE*")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        freeCompilerArgs.addAll(
+            "-opt-in=kotlin.ExperimentalStdlibApi",
+            "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi",
+            "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+        )
+    }
+}
+
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.video)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.transformer)
+    implementation(libs.androidx.media3.effect)
+    implementation(libs.androidx.media3.common)
+    implementation(libs.androidx.media3.ui)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
+    implementation(libs.litert)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.work.testing)
+}

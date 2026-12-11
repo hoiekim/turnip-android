@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LaunchBackground.colorset: black, as every screen is. -->
+    <color name="launch_background">#FF000000</color>
+    <!-- The app icon's own edge, so the adaptive icon's mask shows no seam. -->
+    <color name="ic_launcher_background">#FF192513</color>
+</resources>
