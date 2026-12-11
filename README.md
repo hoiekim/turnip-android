@@ -30,7 +30,13 @@ Android Studio comes with.
 
 That's all. The first build also downloads the MoveNet pose model (about
 10 MB, checksum-verified) into `app/src/main/assets/models/`, so it needs an internet
-connection once.
+connection once. If that download fails (the build warns and carries on, but
+pose analysis won't work), fetch the file by hand and build again:
+
+```bash
+curl -L -o app/src/main/assets/models/movenet_multipose_lightning_float16.tflite \
+  "https://tfhub.dev/google/lite-model/movenet/multipose/lightning/tflite/float16/1?lite-format=tflite"
+```
 
 **From a terminal instead**, with the Android SDK installed (Android Studio
 installs it) and a phone or emulator connected:
