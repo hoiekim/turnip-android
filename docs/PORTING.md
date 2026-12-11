@@ -126,6 +126,13 @@ Imports: every Swift type is module-wide, so a Kotlin file may wildcard-import a
 - `accessibilityLabel` → `semantics { contentDescription = … }`; `accessibilityValue` → `stateDescription`;
   `accessibilityIdentifier` → `Modifier.testTag("<same string>")` (the root sets `testTagsAsResourceId`).
   Announcements → `View.announceForAccessibility` through `designsystem.AccessibilityAnnouncement`.
+- Screens built in separate parts call each other through fixed signatures (wave 2's UI contract). Shared UI pieces:
+  `app/VerticalBar.kt` (the side system bar a screen lays its top controls down), `media/BareVideoPlayerView.kt`
+  (the chrome-less video surface on a `TextureView`), and CompositionLocal "reporters" in place of SwiftUI
+  preference keys that flow up (`LocalProcessingPlayerReporter`, `LocalProcessingVideoFrameReporter`,
+  `LocalClipEditorCropMarkerFrameReporter`).
+- Where Swift branches on `#available(iOS 26.0, *)`, the iOS 26 design is ported and the fallback dropped; Liquid
+  Glass becomes `designsystem`'s `SurfaceMaterial`.
 - **Copy is the iOS copy**, word for word, except where it names the platform: "iPhone" → "phone",
   the Photos app/library → "Gallery"/"your gallery", "Sign in with Apple" → "Sign in with Google",
   "Settings" (the system app) → "system settings".
