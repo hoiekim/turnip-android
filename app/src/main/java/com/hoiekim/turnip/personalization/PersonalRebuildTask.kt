@@ -97,7 +97,10 @@ class PersonalRebuildWorker(
  */
 class PersonalRebuildRequests(private val queue: RebuildQueue) {
     interface RebuildQueue {
-        /** Queues the rebuild, unless a request is already waiting; [afterCurrent] queues it behind the run now going. */
+        /**
+         * Queues the rebuild, unless a request is already waiting; [afterCurrent] queues it behind the run now
+         * going.
+         */
         fun enqueue(afterCurrent: Boolean)
 
         /** Drops the waiting request. */

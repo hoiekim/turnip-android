@@ -45,6 +45,7 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -77,7 +78,8 @@ private class FakeModel(
             ranPoses.add(pose)
             ranPoses.size
         }
-        if (run == heldRun) release.acquire()
+        // Bounded, so a test that fails before it releases the run still ends.
+        if (run == heldRun) release.tryAcquire(30, TimeUnit.SECONDS)
         val first = pose.slots.firstOrNull()?.firstOrNull() ?: 0f
         if (first in failing) throw TrickModelError.UnexpectedOutput
         fixedRun?.let { return it }
@@ -1159,18 +1161,19 @@ class PersonalLayerTests {
 
 /** The cache's file: derived data, so anything but a good read of the current schema reads as absent. */
 class PersonalCacheStoreTests {
+    private lateinit var directory: File
     private lateinit var url: File
     private val store: PersonalCacheStore get() = PersonalCacheStore(url)
 
     @Before
     fun setUp() {
-        val directory = Files.createTempDirectory("turnip-cache-test-${UUID.randomUUID().uuidString}").toFile()
+        directory = Files.createTempDirectory("turnip-cache-test-${UUID.randomUUID().uuidString}").toFile()
         url = directory.resolve("cache.json")
     }
 
     @After
     fun tearDown() {
-        url.parentFile.deleteRecursively()
+        directory.deleteRecursively()
         AppDirectories.useRootForTests(null)
     }
 
@@ -1225,7 +1228,7 @@ class PersonalCacheStoreTests {
     /** It lives in the app's caches, which the system may evict and backups leave out. */
     @Test
     fun testTheCacheLivesInCaches() {
-        AppDirectories.useRootForTests(url.parentFile.resolve("app"))
+        AppDirectories.useRootForTests(directory.resolve("app"))
         val url = unwrap(PersonalCacheStore.defaultFileURL)
         assertTrue(url.path, url.path.startsWith(AppDirectories.caches.path + File.separator))
     }
@@ -1300,7 +1303,8 @@ class NameClipsPersonalizationTests {
         storePose = { _, _ -> null },
         rankNames = rankNames,
         makeDirectory = {
-            File(System.getProperty("java.io.tmpdir")).resolve("turnip-test-${UUID.randomUUID().uuidString}")
+            val temporary = File(checkNotNull(System.getProperty("java.io.tmpdir")))
+            temporary.resolve("turnip-test-${UUID.randomUUID().uuidString}")
         },
         settingsProvider = { TurnipSettings() },
         announce = {},
