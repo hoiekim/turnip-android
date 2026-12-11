@@ -235,7 +235,7 @@ class ClipEditorViewModel(
     /** When each earlier generation was eased away from: its pan is kept until no ease can still be drawing it. */
     private val supersededPreviewGenerations = mutableMapOf<Int, Double>()
 
-    /** The editor's frames' timing, for the views that show them. */
+    /** The editor's frames, for the views that show them. */
     val previewFrames = PreviewFrames()
 
     /**
@@ -498,11 +498,15 @@ class ClipEditorViewModel(
         player.pause()
     }
 
-    /** [teardown], then lets go of the player and the view model's work for good: the screen has closed. */
+    /**
+     * [teardown], then lets go of the player, the preview's frames and the view model's work for good: the screen has
+     * closed.
+     */
     fun close() {
         teardown()
         scope.cancel()
         player.release()
+        previewFrames.release()
     }
 
     /**

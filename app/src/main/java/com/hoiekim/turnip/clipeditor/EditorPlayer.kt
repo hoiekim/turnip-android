@@ -8,12 +8,14 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.Looper
+import android.view.Surface
 import androidx.annotation.OptIn
+import androidx.media3.common.ColorInfo
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.video.VideoFrameMetadataListener
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGSize
@@ -49,7 +51,7 @@ interface EditorPlayer {
 
     /**
      * Attaches the video at `asset` as the current item, shown in standard range (iOS's `AVPlayerItem(sdrAsset:)`;
-     * ExoPlayer tone maps an HDR take for the display itself).
+     * the preview's compositor tone maps an HDR take's frames, `PreviewCompositor`).
      */
     fun replaceCurrentItem(asset: String)
 
@@ -81,19 +83,45 @@ interface EditorPlayer {
      */
     fun setFrameListener(listener: ((time: TimeInterval, releaseNanos: Long) -> Unit)?)
 
+    /**
+     * Decodes the item's video into `surface` (`PreviewCompositor.surface`), `null` for none: iOS's
+     * `AVPlayerItemVideoOutput`, which `PreviewFrames.attach(to:)` adds to the item. A player that shows no video
+     * (the JVM tests') ignores it.
+     */
+    fun setVideoSurface(surface: Surface?) {}
+
+    /**
+     * The colour of the video frames being shown — the transfer an HDR take's frames are tone mapped by
+     * (`PreviewCompositor`) — read on any thread; `null` before the first frame, or for a player that shows none.
+     */
+    val videoColorInfo: ColorInfo? get() = null
+
     /** Lets go of the decoders; the player is unusable after. */
     fun release()
 }
 
 /**
- * [EditorPlayer] on Media3's ExoPlayer, created on the main thread. The Compose view renders [exoPlayer] on its
- * surface.
+ * [EditorPlayer] on Media3's ExoPlayer, created on the main thread. The editor's views show its frames through
+ * `PreviewFrames`, which hands it the compositor's surface ([setVideoSurface]).
  */
 @OptIn(UnstableApi::class)
 class ExoEditorPlayer(context: Context = AppEnvironment.appContext) : EditorPlayer {
     val exoPlayer: ExoPlayer = ExoPlayer.Builder(context).build()
     private val main = Handler(Looper.getMainLooper())
-    private var frameListener: VideoFrameMetadataListener? = null
+
+    @Volatile private var frameListener: ((time: TimeInterval, releaseNanos: Long) -> Unit)? = null
+
+    @Volatile override var videoColorInfo: ColorInfo? = null
+        private set
+
+    init {
+        // One listener for the item's whole life, on the playback thread: it notes each frame's colour, as the
+        // decoder reports it, before the frame reaches the surface, and hands its timing on.
+        exoPlayer.setVideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, format, mediaFormat ->
+            videoColorInfo = colorInfo(format.colorInfo, mediaFormat)
+            frameListener?.invoke(presentationTimeUs / 1_000_000.0, releaseTimeNs)
+        }
+    }
 
     override val currentTime: TimeInterval?
         get() = if (exoPlayer.currentMediaItem == null) null else exoPlayer.currentPosition / 1000.0
@@ -183,25 +211,44 @@ class ExoEditorPlayer(context: Context = AppEnvironment.appContext) : EditorPlay
     }
 
     override fun setFrameListener(listener: ((time: TimeInterval, releaseNanos: Long) -> Unit)?) {
-        frameListener?.let { exoPlayer.clearVideoFrameMetadataListener(it) }
-        frameListener = listener?.let { handle ->
-            VideoFrameMetadataListener { presentationTimeUs, releaseTimeNs, _, _ ->
-                handle(presentationTimeUs / 1_000_000.0, releaseTimeNs)
-            }.also { exoPlayer.setVideoFrameMetadataListener(it) }
-        }
+        frameListener = listener
+    }
+
+    override fun setVideoSurface(surface: Surface?) {
+        exoPlayer.setVideoSurface(surface)
     }
 
     override fun release() {
         setFrameListener(null)
         exoPlayer.release()
     }
+
+    private companion object {
+        /**
+         * The frame's colour: the track's own as Media3 parsed it, or else what the decoder's output format says.
+         */
+        fun colorInfo(track: ColorInfo?, output: MediaFormat?): ColorInfo? {
+            if (track != null && track.colorTransfer != Format.NO_VALUE) return track
+            if (output == null || !output.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) return track
+            return ColorInfo.Builder()
+                .setColorTransfer(output.getInteger(MediaFormat.KEY_COLOR_TRANSFER))
+                .setColorRange(
+                    if (output.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+                        output.getInteger(MediaFormat.KEY_COLOR_RANGE)
+                    } else {
+                        Format.NO_VALUE
+                    },
+                )
+                .build()
+        }
+    }
 }
 
 /**
  * The asset's media info `ClipEditorViewModel.prepare()` loads: its duration, the video track's encoded size and
  * orientation (`AVAssetTrack.naturalSize` / `preferredTransform`), and its nominal frame rate (0 when the file
- * doesn't say). iOS also reads whether the track is HDR, for the preview's composition, which isn't ported
- * (`FollowPreview.kt`).
+ * doesn't say). iOS also reads whether the track is HDR, for the preview's composition; here the compositor reads it
+ * off each frame's colour as it is decoded (`EditorPlayer.videoColorInfo`).
  */
 data class EditorMediaInfo(
     val duration: TimeInterval,
