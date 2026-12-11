@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.cliplist
 
+import com.hoiekim.turnip.media.AVURLAsset
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -193,7 +194,7 @@ fun sweepStaleExportDirectories(parentDirectory: File, current: File) {
 /** The production [ExportOneClip], wired to the real pipeline step 7 (`ClipExporter`). */
 private suspend fun exportOneClip(spec: ClipSpec, asset: URI, directory: File, progress: (Double) -> Unit): File =
     try {
-        ClipExporter().export(spec, asset, directory, progress = progress).fileURL
+        ClipExporter().export(spec, asset.toString(), directory, progress = progress).fileURL
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -307,7 +308,7 @@ class ClipListViewModel(
     },
     /** The names the user gave saved clips, the most recent first (`ClipLibrary.recentNames`). */
     private val recentNames: () -> List<String> = { ClipLibrary.shared.recentNames },
-    private val readTorsoColor: ReadTorsoColor = { samples, asset -> TorsoColorReader().color(samples, asset) },
+    private val readTorsoColor: ReadTorsoColor = { samples, asset -> TorsoColorReader().color(samples, AVURLAsset(asset)) },
     private val offerContributing: OfferContributing = { ContributionInvitation.offerOnce() },
     private val makeDirectory: () -> File = ::defaultExportDirectory,
     /**
@@ -513,7 +514,7 @@ class ClipListViewModel(
         window = item.window,
         cropRect = item.cropRect,
         followCrop = item.followCrop,
-        asset = asset,
+        asset = asset.toString(),
         poseFrames = poseFrames(item.personID),
         otherPoses = otherPoses(item.personID),
     )

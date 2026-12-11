@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.drafts
 
+import com.hoiekim.turnip.media.AVURLAsset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -181,7 +182,7 @@ class DraftStore(
         val archive = poseArchive(draft.id)
         val identifier = draft.assetIdentifier
         enqueueWrite(draft.id) {
-            val fingerprint = VideoPoseArchive.Fingerprint.of(file.toURI())
+            val fingerprint = VideoPoseArchive.Fingerprint.of(AVURLAsset(file))
             if (fingerprint != null) archive.keep(pose, identifier, fingerprint)
         }
     }
@@ -197,7 +198,7 @@ class DraftStore(
         val archive = poseArchive(id)
         val draftIdentifier = draft.assetIdentifier
         withContext(Dispatchers.IO) {
-            val fingerprint = VideoPoseArchive.Fingerprint.of(file.toURI()) ?: return@withContext
+            val fingerprint = VideoPoseArchive.Fingerprint.of(AVURLAsset(file)) ?: return@withContext
             val pose = archive.pose(draftIdentifier, fingerprint) ?: return@withContext
             shared.keep(pose, assetIdentifier, fingerprint)
             pose.store.discard()
