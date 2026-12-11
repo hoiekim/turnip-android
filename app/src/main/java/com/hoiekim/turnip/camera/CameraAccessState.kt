@@ -25,11 +25,15 @@ sealed class CameraAccessState {
     data class Denied(val restricted: Boolean) : CameraAccessState()
 
     companion object {
-        /** Swift's `init(video:audio:)`. The branch order is load-bearing: a restricted side wins over an unasked one. */
+        /**
+         * Swift's `init(video:audio:)`. The branch order is load-bearing: a restricted side wins over an unasked one.
+         */
         operator fun invoke(video: CaptureAuthorizationStatus, audio: CaptureAuthorizationStatus): CameraAccessState =
             if (video == CaptureAuthorizationStatus.authorized && audio == CaptureAuthorizationStatus.authorized) {
                 Authorized
-            } else if (video == CaptureAuthorizationStatus.restricted || audio == CaptureAuthorizationStatus.restricted) {
+            } else if (
+                video == CaptureAuthorizationStatus.restricted || audio == CaptureAuthorizationStatus.restricted
+            ) {
                 Denied(restricted = true)
             } else if (
                 video == CaptureAuthorizationStatus.notDetermined || audio == CaptureAuthorizationStatus.notDetermined

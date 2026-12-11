@@ -446,7 +446,8 @@ class CameraCaptureViewModel(
     fun switchCamera() {
         if (isRecording) return
         val currentDevice = videoDevice ?: return
-        val newPosition = if (currentDevice.position == CameraPosition.back) CameraPosition.front else CameraPosition.back
+        val newPosition =
+            if (currentDevice.position == CameraPosition.back) CameraPosition.front else CameraPosition.back
         val wasTorchOn = isTorchOn
         scope.launch {
             // Every newly installed device gets the same seeding the very first one got: the session seeds the
@@ -745,7 +746,8 @@ class CameraCaptureViewModel(
 
         /**
          * Prefix for the file a recording writes to in the temporary directory, so the launch sweep
-         * (`PhotoVideoResolver`) recognizes an orphaned take; mirrors `PhotoVideoResolver.temporaryExportFilenamePrefix`.
+         * (`PhotoVideoResolver`) recognizes an orphaned take; mirrors
+         * `PhotoVideoResolver.temporaryExportFilenamePrefix`.
          */
         const val recordingFilenamePrefix: String = "turnip-recording-"
 
@@ -810,7 +812,13 @@ class CameraCaptureViewModel(
                     val id = "${format.width}x${format.height}@$fps"
                     if (!seenIDs.add(id)) continue
                     options.add(
-                        CameraFormatOption(id = id, format = format, width = format.width, height = format.height, fps = fps),
+                        CameraFormatOption(
+                            id = id,
+                            format = format,
+                            width = format.width,
+                            height = format.height,
+                            fps = fps,
+                        ),
                     )
                 }
             }

@@ -199,7 +199,9 @@ class RollTrackRecorder(
     }
 }
 
-/** The device's gravity readings, `CMMotionManager`'s device-motion updates: the sensor on a device, a fake in tests. */
+/**
+ * The device's gravity readings, `CMMotionManager`'s device-motion updates: the sensor on a device, a fake in tests.
+ */
 interface GravitySensor {
     /** Whether the device has a sensor to read gravity from (`isDeviceMotionAvailable`). */
     val isAvailable: Boolean
