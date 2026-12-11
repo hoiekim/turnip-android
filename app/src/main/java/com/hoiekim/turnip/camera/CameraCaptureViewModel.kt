@@ -154,6 +154,14 @@ class CameraCaptureViewModel(
         private set
 
     /**
+     * Which way the camera in use faces. Not on iOS, whose preview layer reads the front camera's mirroring off the
+     * session; CameraX's preview mirrors the front camera without saying so, and the camera screen's overlay has to
+     * mirror the skeleton with it (`CameraPreviewView`).
+     */
+    var cameraPosition: CameraPosition by mutableStateOf(CameraPosition.back)
+        private set
+
+    /**
      * Why the session is interrupted right now (null when it isn't): the preview is frozen while this is set, and
      * the torch is physically off (see [stop]). Set when the camera is taken away, cleared when it comes back; the
      * screen renders it as a scrim.
@@ -541,6 +549,7 @@ class CameraCaptureViewModel(
 
     private fun refreshDeviceCapabilities() {
         val device = videoDevice
+        cameraPosition = device?.position ?: CameraPosition.back
         if (device == null) {
             hasCaptureDevice = false
             lensOptions = emptyList()

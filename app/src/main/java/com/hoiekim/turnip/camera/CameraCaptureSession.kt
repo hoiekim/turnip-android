@@ -13,6 +13,8 @@ import androidx.camera.core.DynamicRange
 import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.video.FileOutputOptions
@@ -211,7 +213,20 @@ class CameraXCaptureSession(
     private val mainScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     private var provider: ProcessCameraProvider? = null
     private var tap: LivePoseFrameTap? = null
-    private val preview: Preview by lazy { Preview.Builder().build() }
+    /**
+     * 16:9, as every recording format the camera screen offers is and as the live-pose analysis is: CameraX's preview
+     * defaults to 4:3, which would show more of the scene than the take records, and the overlay drawn in analysis
+     * coordinates would land off the athlete.
+     */
+    private val preview: Preview by lazy {
+        Preview.Builder()
+            .setResolutionSelector(
+                ResolutionSelector.Builder()
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                    .build(),
+            )
+            .build()
+    }
     private var videoCapture: VideoCapture<Recorder>? = null
     private var camera: Camera? = null
     private var selector: CameraSelector? = null
