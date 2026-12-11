@@ -209,4 +209,26 @@ class BrowseSwipeTests {
         settle.play(tween(durationMillis = 200, easing = LinearOutSlowInEasing)) { offset = 0.0 }
         assertEquals(0.0, offset, 0.0)
     }
+
+    // A flick's projected end
+
+    @Test
+    fun testAFingerThatStoppedBeforeLiftingProjectsNoFurther() {
+        assertEquals(40.0, BrowseSwipe.predictedEndTranslation(translation = 40.0, velocity = 0.0), 0.0)
+    }
+
+    @Test
+    fun testAFlickProjectsAheadOfTheFingerByItsSpeed() {
+        val predicted = BrowseSwipe.predictedEndTranslation(translation = 40.0, velocity = 1200.0)
+        assertEquals(40.0 + 1200 * BrowseSwipe.projectionTime, predicted, 1e-9)
+        val direction = BrowseSwipe.commit(40.0, predicted, hasPrevious = true, hasNext = true)
+        assertEquals(BrowseSwipe.Direction.previous, direction)
+    }
+
+    /** A slow, short drag is a change of mind: its projection stays short of the flick distance. */
+    @Test
+    fun testASlowShortDragDoesNotProjectPastTheFlickDistance() {
+        val predicted = BrowseSwipe.predictedEndTranslation(translation = -40.0, velocity = -200.0)
+        assertNull(BrowseSwipe.commit(-40.0, predicted, hasPrevious = true, hasNext = true))
+    }
 }
