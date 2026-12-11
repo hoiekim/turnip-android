@@ -180,8 +180,6 @@ android {
     }
 
     sourceSets {
-        // Wave 2 of the port: the UI contract's stubs (docs/PORTING.md §7). Removed when the parts merge.
-        getByName("main").kotlin.directories.add("src/stubs/java")
         // Fixtures both the JVM tests and the device tests use (the Swift test target shares them by being one target).
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
