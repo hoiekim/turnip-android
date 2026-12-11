@@ -24,9 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -64,7 +62,6 @@ import com.hoiekim.turnip.app.VerticalBarSlotControls
 import com.hoiekim.turnip.contribution.LabelOrigin
 import com.hoiekim.turnip.contribution.VocabularyStore
 import com.hoiekim.turnip.designsystem.ErrorAlert
-import com.hoiekim.turnip.designsystem.PlaybackControlsPill
 import com.hoiekim.turnip.designsystem.ScreenHeaderBand
 import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.TurnipTheme
@@ -519,7 +516,7 @@ private fun LibraryClipStage(
                 if (isCurrent && player != null) {
                     VideoScrubBar(player = player, onScrubbingChanged = onScrubbingChanged)
                 } else {
-                    ScrubBarPlaceholder(Modifier.clearAndSetSemantics {})
+                    VideoScrubBar.Placeholder(Modifier.clearAndSetSemantics {})
                 }
             }
         }
@@ -554,33 +551,6 @@ private fun NamesButton(clip: LibraryClip, showNames: () -> Unit) {
             tint = Color.White,
             modifier = Modifier.size(glyph(TurnipTheme.typography.caption.weight(FontWeight.Bold))),
         )
-    }
-}
-
-/**
- * The scrub bar's resting look with no player behind it — playing, nothing scrubbed, unmuted — exactly as a freshly
- * arrived video's real bar first draws (`VideoScrubBar.Placeholder`), so the real bar replaces it in place with no
- * visible change. Inert by construction: its glyphs aren't buttons.
- */
-@Composable
-private fun ScrubBarPlaceholder(modifier: Modifier = Modifier) {
-    PlaybackControlsPill(modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val side = glyph(TurnipTheme.typography.body)
-            Icon(Icons.Filled.Pause, contentDescription = null, tint = Color.White, modifier = Modifier.size(side))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(3.dp)
-                    .background(Color.White.copy(alpha = 0.3f), CircleShape),
-            )
-            Icon(
-                Icons.AutoMirrored.Filled.VolumeUp,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(side),
-            )
-        }
     }
 }
 

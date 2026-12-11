@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.hoiekim.turnip.app.FloatingTabBarMetrics
 import com.hoiekim.turnip.app.LocalRootControlsInVerticalBar
 import com.hoiekim.turnip.app.LocalRootTopControlsOutsidePages
 import com.hoiekim.turnip.app.ProfileScreenShape
@@ -277,7 +278,7 @@ object ProfileView {
      * The floating tab bar's footprint (`RootTabView`'s `FloatingTabBarMetrics.clearance`): it overlays the page
      * rather than reserving space for itself, so the page's end keeps this much room to scroll out from under it.
      */
-    const val floatingTabBarClearance: CGFloat = 100.0
+    const val floatingTabBarClearance: CGFloat = FloatingTabBarMetrics.clearance
 
     /** How far the page scrolls, in dp, before the wordmark bar shows its glass over the status bar. */
     const val scrolledThreshold: CGFloat = 0.5
