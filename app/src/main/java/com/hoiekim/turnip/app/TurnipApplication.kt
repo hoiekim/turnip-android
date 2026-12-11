@@ -36,8 +36,8 @@ class TurnipApplication : Application() {
             PhotoVideoResolver.deleteOrphanedTemporaryRecordings(launchDate)
             PhotoVideoResolver.deleteOrphanedTemporaryPoseStores(launchDate)
         }
-        // Debug builds warm up the screenshot harnesses' sample movies here, before any screen appears, when a UI test
-        // names one (`-screenshotClipEditor`, `-screenshotClipEditorFollow`, …): ported with the harnesses.
+        // Debug builds' screenshot harnesses warm up their sample movies in `MainActivity.onCreate`, not here as iOS's
+        // `TurnipApp.init()` does: the launch arguments naming them arrive with the activity's intent.
 
         // iOS's `didBecomeActiveNotification`: the app's first start and every return to the foreground.
         ProcessLifecycleOwner.get().lifecycle.addObserver(

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         LaunchArguments.install(intent)
+        // Debug builds: a screenshot harness's sample movie starts encoding now, before any screen appears.
+        warmUpHarnesses()
         // Result launchers must be registered before the activity starts.
         photoPresenter = ActivityPhotoLibraryPresenter(this).also { PhotoLibrary.shared.presenter = it }
         cameraPrompt = ActivityCameraPermissionPrompt(this).also { SystemCameraAuthorization.prompt = it }
@@ -77,13 +80,14 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * What the window shows. Debug builds route here to the screenshot harnesses a UI test names in [LaunchArguments]
- * (`-screenshotHome`, `-screenshotGalleryFilter`, `-screenshotClipEditor`, … — iOS's `TurnipApp` checks each flag in
- * turn ahead of `ContentView`), ported with the UI tests; until then every launch shows [ContentView].
+ * What the window shows: [ContentView], or in debug builds the screenshot harness a UI test names in
+ * [LaunchArguments] (`-screenshotHome`, `-screenshotGalleryFilter`, `-screenshotClipEditor`, … — iOS's `TurnipApp`
+ * checks each flag in turn ahead of `ContentView`). Release builds carry no harness: [harnessContent] is `null` there.
  */
 @Composable
 private fun Root() {
-    ContentView()
+    val harness = remember { harnessContent() }
+    if (harness != null) harness() else ContentView()
 }
 
 /**
