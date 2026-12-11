@@ -12,6 +12,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hoiekim.turnip.home.HomeExpansionContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -28,6 +29,24 @@ import kotlin.math.roundToInt
 class VerticalBarHostingTests {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun testHomeExpansionHandsItsDestinationTheBar() {
+        host { probe ->
+            HomeExpansionContainer(sourceFrame = { null }, thumbnail = null, initialAspectRatio = null) { _ -> probe() }
+        }
+
+        assertEquals(VerticalBar(HorizontalEdge.trailing, 84.0), barRead(leftDp = 0, rightDp = 84))
+    }
+
+    @Test
+    fun testHomeExpansionHandsItsDestinationNoBarWithoutOne() {
+        host { probe ->
+            HomeExpansionContainer(sourceFrame = { null }, thumbnail = null, initialAspectRatio = null) { _ -> probe() }
+        }
+
+        assertNull(barRead(leftDp = 0, rightDp = 0))
+    }
 
     /**
      * The editor's container, which has no probe to host, reads the bar the same way: a view that reaches past the
