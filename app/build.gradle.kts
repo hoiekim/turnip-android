@@ -1,3 +1,4 @@
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
@@ -161,6 +162,11 @@ android {
             isReturnDefaultValues = true
             all {
                 it.maxHeapSize = "1g"
+                // The JVM test host's sandbox (`foundation.JvmTestHost`): where a test that reaches a `.shared`
+                // store writes, as XCTest's app host gives the iOS tests a sandbox. Emptied before every run.
+                val hostRoot = layout.buildDirectory.dir("tmp/jvmTestHost/${it.name}").get().asFile.absolutePath
+                it.systemProperty("turnip.jvmTestRoot", hostRoot)
+                it.doFirst { File(hostRoot).deleteRecursively() }
             }
         }
     }
@@ -174,8 +180,9 @@ android {
     }
 
     sourceSets {
-        // Parallel porting: declarations a part needs from a domain not yet ported (docs/PORTING.md §7).
-        getByName("main").kotlin.directories.add("src/stubs/java")
+        // Fixtures both the JVM tests and the device tests use (the Swift test target shares them by being one target).
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
     }
 
     packaging {
@@ -200,6 +207,8 @@ kotlin {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // Credential Manager pulls in fragment 1.2.5 at compile time; the activity result API needs 1.3 or later.
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
     implementation(platform(libs.androidx.compose.bom))

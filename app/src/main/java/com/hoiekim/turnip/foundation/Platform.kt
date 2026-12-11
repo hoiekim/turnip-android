@@ -101,7 +101,13 @@ interface KeyValueStore {
 
     companion object {
         /** The app's standard store, `UserDefaults.standard`'s counterpart. */
-        val standard: KeyValueStore by lazy { SharedPreferencesStore(AppEnvironment.appContext, "turnip.defaults") }
+        val standard: KeyValueStore by lazy {
+            if (!AppEnvironment.isInstalled && JvmTestHost.root != null) {
+                InMemoryKeyValueStore()
+            } else {
+                SharedPreferencesStore(AppEnvironment.appContext, "turnip.defaults")
+            }
+        }
     }
 }
 
@@ -187,6 +193,16 @@ class InMemoryKeyValueStore : KeyValueStore {
  * the temporary directory is a folder under it, swept on launch as iOS's tmp is. Tests point [root] at a
  * folder of their own with [useRootForTests].
  */
+/**
+ * The JVM unit tests' stand-in for the iOS test host. XCTest runs inside the app, so a test that reaches a `.shared`
+ * store gets the app's sandboxed directories and `UserDefaults`; the JVM tests have no app, so Gradle hands the test
+ * JVM a sandbox directory (`turnip.jvmTestRoot`, see `app/build.gradle.kts`) and, while no Android context is
+ * installed, [AppDirectories] lives there and [KeyValueStore.standard] is in memory. Unset in the app.
+ */
+internal object JvmTestHost {
+    val root: File? by lazy { System.getProperty("turnip.jvmTestRoot")?.let(::File) }
+}
+
 object AppDirectories {
     @Volatile
     private var testRoot: File? = null
@@ -195,18 +211,22 @@ object AppDirectories {
         testRoot = root
     }
 
+    /** A test's own root, else the JVM test host's sandbox when no Android context is installed. */
+    private val root: File?
+        get() = testRoot ?: if (AppEnvironment.isInstalled) null else JvmTestHost.root
+
     val applicationSupport: File
-        get() = (testRoot?.resolve("ApplicationSupport") ?: AppEnvironment.appContext.noBackupFilesDir)
+        get() = (root?.resolve("ApplicationSupport") ?: AppEnvironment.appContext.noBackupFilesDir)
             .also { it.mkdirs() }
 
     val caches: File
-        get() = (testRoot?.resolve("Caches") ?: AppEnvironment.appContext.cacheDir).also { it.mkdirs() }
+        get() = (root?.resolve("Caches") ?: AppEnvironment.appContext.cacheDir).also { it.mkdirs() }
 
     val temporary: File
-        get() = (testRoot?.resolve("tmp") ?: AppEnvironment.appContext.cacheDir.resolve("tmp")).also { it.mkdirs() }
+        get() = (root?.resolve("tmp") ?: AppEnvironment.appContext.cacheDir.resolve("tmp")).also { it.mkdirs() }
 
     val documents: File
-        get() = (testRoot?.resolve("Documents") ?: AppEnvironment.appContext.filesDir).also { it.mkdirs() }
+        get() = (root?.resolve("Documents") ?: AppEnvironment.appContext.filesDir).also { it.mkdirs() }
 }
 
 /** The JSON settings the app's `Codable` stores use: unknown keys ignored, nil optionals left out. */
