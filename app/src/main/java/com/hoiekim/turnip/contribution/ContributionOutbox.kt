@@ -23,17 +23,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -49,6 +46,9 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.intrinsics.intercepted
+import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -68,11 +68,12 @@ data class OutboxJob(
  * `noBackupFilesDir`): a job is pose data with no use elsewhere, since the source keys it needs never leave this
  * phone.
  *
- * An actor on iOS: every operation holds [mutex], and none is cut short by its caller's cancellation, as an actor's
- * synchronous methods aren't.
+ * An actor on iOS: its operations run one at a time, in the order they were asked for, on a serial view of the IO
+ * dispatcher, so one finishes, and its caller is resumed, before the next starts; and none is cut short by its
+ * caller's cancellation, as an actor's synchronous methods aren't.
  */
 class ContributionOutboxStore(private val directory: File?) {
-    private val mutex = Mutex()
+    private val serial = Dispatchers.IO.limitedParallelism(1)
 
     /** Every job on disk. A file this build can't read is removed, so it can't sit in the queue forever unsent. */
     suspend fun load(): List<OutboxJob> = locked {
@@ -111,11 +112,15 @@ class ContributionOutboxStore(private val directory: File?) {
     private fun file(id: UUID, directory: File): File = File(directory, "${id.uuidString}.json")
 
     /**
-     * Off the main thread and immune to the caller's cancellation, the outer `NonCancellable` hop staying on the
-     * caller's dispatcher so the result always comes back, as an actor call's does.
+     * An actor call: [body] runs on the store's serial dispatcher, immune to the caller's cancellation, and the caller
+     * always suspends and comes back through its own dispatcher, behind whatever was queued there first. `withContext`
+     * returns without suspending when the body wins the race to finish, which lets the caller run ahead of work it
+     * queued itself (the observers' first reactions, say), where an actor hop never does.
      */
-    private suspend fun <T> locked(body: () -> T): T = withContext(NonCancellable) {
-        withContext(Dispatchers.IO) { mutex.withLock { body() } }
+    private suspend fun <T> locked(body: () -> T): T = suspendCoroutineUninterceptedOrReturn { continuation ->
+        val caller = continuation.intercepted()
+        serial.asExecutor().execute { caller.resumeWith(runCatching(body)) }
+        COROUTINE_SUSPENDED
     }
 
     companion object {
@@ -207,6 +212,7 @@ class ContributionOutbox(
     private var isRateLimited = false
     private var resumesWhenDrained = false
     private val observers = mutableListOf<Job>()
+    private var signInObservation: AutoCloseable? = null
 
     init {
         observe()
@@ -215,6 +221,7 @@ class ContributionOutbox(
     /** What iOS does in `deinit`, and the observers its weak references let go: stops everything this started. */
     fun close() {
         pathMonitor.cancel()
+        signInObservation?.close()
         observers.forEach { it.cancel() }
         scope.cancel()
     }
@@ -487,7 +494,8 @@ class ContributionOutbox(
         if (!currentCoroutineContext().isActive) return
         isRateLimited = isRateLimit
         val sleep = sleep
-        val waiting = scope.launch {
+        // Atomic, so the wait starts even when cut short before it runs, as a Swift task's body always runs.
+        val waiting = scope.launch(start = CoroutineStart.ATOMIC) {
             try {
                 sleep(delay)
             } catch (e: CancellationException) {
@@ -507,21 +515,34 @@ class ContributionOutbox(
     // Triggers
 
     private fun observe() {
-        // Each reaction runs as a coroutine of its own, as iOS's sinks start a task each. The first value is the
-        // stored one: a queue left behind with the switch off is cleared, and a signed-in launch starts draining.
+        // As iOS's sinks, which report the stored value at once: a queue left behind with the switch off is cleared,
+        // and a signed-in launch starts draining. Each reaction runs a turn later, as a coroutine of its own.
         SnapshotNotifications.ensureStarted()
-        observers += scope.launch {
-            snapshotFlow { settings.contributesClips }.collect { isOn ->
-                scope.launch { if (isOn) resume() else cancelAll() }
-            }
-        }
-        observers += scope.launch {
-            snapshotFlow { account.isSignedIn }.collect { isSignedIn ->
-                scope.launch { if (isSignedIn) resume() else stop() }
-            }
+        observers += observeChanges({ settings.contributesClips }) { isOn -> if (isOn) resume() else cancelAll() }
+        signInObservation = account.observeIsSignedIn { isSignedIn ->
+            scope.launch(Dispatchers.Main) { if (isSignedIn) resume() else stop() }
         }
         if (!account.isAvailable) return
         pathMonitor.start { isSatisfied -> scope.launch { networkChanged(isOnline = isSatisfied) } }
+    }
+
+    /**
+     * iOS's `$value.sink { Task { @MainActor in react(value) } }` over snapshot state: [react] runs for the value now,
+     * then for each change, each time as a coroutine of its own, dispatched so it runs after the code that changed
+     * the value. Snapshot state reports a value only when it changes, where `@Published` reports every assignment,
+     * and two changes between apply notifications arrive as one: settings' switch can't flip twice that fast.
+     */
+    private fun <T> observeChanges(value: () -> T, react: suspend (T) -> Unit): Job {
+        val initial = value()
+        scope.launch(Dispatchers.Main) { react(initial) }
+        return scope.launch {
+            var isFirst = true
+            snapshotFlow(value).collect { current ->
+                val isInitial = isFirst && current == initial
+                isFirst = false
+                if (!isInitial) scope.launch(Dispatchers.Main) { react(current) }
+            }
+        }
     }
 
     fun networkChanged(isOnline: Boolean) {
@@ -575,7 +596,10 @@ class ContributionOutbox(
             is FarmError.Unauthenticated -> Disposition.SignIn
             is FarmError.ConsentRequired -> Disposition.ConsentRequired
             is FarmError.RegionUnavailable -> Disposition.RegionUnavailable
-            is FarmError.SourceAlreadyClaimed, is FarmError.AccountBlocked, is FarmError.UnknownLabel -> Disposition.Drop
+            is FarmError.SourceAlreadyClaimed,
+            is FarmError.AccountBlocked,
+            is FarmError.UnknownLabel,
+            -> Disposition.Drop
             is FarmError.RateLimited -> Disposition.Retry(error.retryAfter)
             is FarmError.Rejected -> if (error.code in permanentRefusals) Disposition.Drop else Disposition.Retry(null)
             else -> if (error is PoseEncodingError) Disposition.Drop else Disposition.Retry(null)

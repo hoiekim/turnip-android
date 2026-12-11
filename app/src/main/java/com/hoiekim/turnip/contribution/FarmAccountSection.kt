@@ -31,8 +31,8 @@ object FarmAccountSection {
 object ContributionDisclosure {
     const val payload = "Sends pose keypoints, the clip's start and end, and its trick names. " +
         "Your video never leaves this phone."
-    const val linkWindow = "Contributions stay linked to your account until you delete it, or until it goes 24 months " +
-        "without use."
+    const val linkWindow = "Contributions stay linked to your account until you delete it, " +
+        "or until it goes 24 months without use."
 
     /**
      * Keeps "trained" where the rest of the contribution copy says "improve": it states what deletion can't undo,
