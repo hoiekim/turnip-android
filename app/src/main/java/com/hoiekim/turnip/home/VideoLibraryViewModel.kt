@@ -89,6 +89,9 @@ class VideoLibraryViewModel(
             ResolutionProgress.Exporting -> copy(isExporting = true, downloadProgress = null)
             is ResolutionProgress.Downloading -> if (!isExporting) copy(downloadProgress = progress.value) else this
         }
+
+        /** Swift's static members on `Resolution` (`preparingTitle`, in `ResolutionProgressContent.kt`). */
+        companion object
     }
 
     var authorization: PhotoLibraryAuthorization by mutableStateOf(

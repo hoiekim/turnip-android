@@ -1,9 +1,56 @@
 package com.hoiekim.turnip.home
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hoiekim.turnip.designsystem.TurnipTheme
+import com.hoiekim.turnip.designsystem.weight
+import com.hoiekim.turnip.foundation.CGRect
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.photos.MediaAsset
 import java.time.Instant
@@ -11,6 +58,187 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+
+/**
+ * One square cell in the Home grid: cached thumbnail, duration badge, and — while this tile's video is being fetched
+ * — a progress overlay (a determinate ring during a download, a spinner otherwise).
+ *
+ * Inputs are deliberately narrow ([isResolving] / [downloadProgress] rather than the whole in-flight resolution) so a
+ * progress tick only recomposes the tile that is downloading. [revision] changes when this asset's content changed in
+ * the library: the grid keys tiles on `localIdentifier`, which survives an edit, so the tile keeps its image state
+ * across the change and this is the only signal that the image is stale. [onImageLoaded] reports this tile's own
+ * decoded thumbnail as it changes, so `HomeExpansionContainer`'s flying card can show the exact same image the tile is
+ * already displaying instead of requesting a second decode of its own.
+ *
+ * The caller's [modifier] carries the tap (`clickable`), as the iOS view is a `Button`'s label: the tile's own
+ * semantics are set *inside* it, so the click action survives and the badge's text stays out of the label.
+ */
+@Composable
+fun VideoTileView(
+    asset: MediaAsset,
+    thumbnails: ThumbnailLoader,
+    revision: Int,
+    isResolving: Boolean,
+    downloadProgress: Double?,
+    modifier: Modifier = Modifier,
+    onImageLoaded: ((Bitmap?) -> Unit)? = null,
+) {
+    val state = remember(asset.localIdentifier) { VideoTileView.ThumbnailState() }
+    val reportImage by rememberUpdatedState(onImageLoaded)
+    val label = VideoTileView.accessibilityLabel(
+        spokenDuration = VideoDurationFormatter.accessibilityString(asset.duration),
+        creationDate = asset.creationDate,
+        isResolving = isResolving,
+    )
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(1f)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                // Stable identifier for UI tests. The library's `localIdentifier` is stable per asset, so the
+                // identifier survives edits.
+                testTag = "video-tile-${asset.localIdentifier}"
+            },
+    ) {
+        val density = LocalDensity.current.density.toDouble()
+        val pixelSize = ThumbnailLoader.pixelSize(
+            CGSize(maxWidth.value.toDouble(), maxHeight.value.toDouble()),
+            density,
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(TurnipTheme.colors.secondarySystemFill)
+                // The drawn square, not a cropped thumbnail's overflow: the tap region follows this tile's bounds.
+                .clipToBounds(),
+        ) {
+            state.image?.let { image ->
+                Image(
+                    bitmap = image.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        // `.onAppear` / `.onDisappear`: a request as the tile appears, cancelled as it leaves the screen.
+        DisposableEffect(state) {
+            state.load(asset, thumbnails, revision, pixelSize, onImageLoaded = { reportImage?.invoke(it) })
+            onDispose { state.cancel(thumbnails) }
+        }
+        // `.onChange(of: revision)`: re-requests over the image on screen, which stays until the new decode lands.
+        var loadedForRevision by remember(state) { mutableIntStateOf(revision) }
+        LaunchedEffect(revision) {
+            if (revision == loadedForRevision) return@LaunchedEffect
+            loadedForRevision = revision
+            state.load(
+                asset,
+                thumbnails,
+                revision,
+                pixelSize,
+                replacingCurrentImage = true,
+                onImageLoaded = { reportImage?.invoke(it) },
+            )
+        }
+        TileBadge(
+            text = VideoDurationFormatter.string(asset.duration),
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
+        if (isResolving) {
+            ResolvingOverlay(downloadProgress)
+        }
+    }
+}
+
+/**
+ * A tile's corner badge (the duration on a video tile; a draft tile's time left too): white on a scrim, legible over
+ * any frame. Scrim, not shadow: white text sits on arbitrary video frames, so contrast needs a guaranteed backdrop
+ * rather than a glow that assumes a dark frame. Black at 60% over a worst-case white frame blends to roughly #666,
+ * which against white clears 4.5:1. At the largest font scales the text shrinks to fit rather than truncating.
+ */
+@Composable
+internal fun TileBadge(text: String, modifier: Modifier = Modifier, leading: (@Composable () -> Unit)? = null) {
+    Box(
+        modifier
+            .padding(4.dp)
+            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leading?.invoke()
+            val style = TurnipTheme.typography.caption2.weight(FontWeight.SemiBold)
+            BasicText(
+                text = text,
+                // `.monospacedDigit()`: tabular figures, so a counting value doesn't jitter.
+                style = style.copy(color = Color.White, fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = (style.fontSize.value * 0.5f).sp,
+                    maxFontSize = style.fontSize,
+                    stepSize = 0.5.sp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResolvingOverlay(downloadProgress: Double?) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+        if (downloadProgress != null) {
+            ProgressRing(downloadProgress, Modifier.size(36.dp))
+        } else {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+        }
+    }
+}
+
+/** A determinate ring for a download's progress, drawn rather than Material's, to keep the iOS ring's look. */
+@Composable
+private fun ProgressRing(progress: Double, modifier: Modifier = Modifier) {
+    val trimmed by animateFloatAsState(
+        targetValue = progress.coerceIn(0.0, 1.0).toFloat(),
+        animationSpec = tween(durationMillis = 200, easing = LinearEasing),
+        label = "ProgressRing",
+    )
+    Canvas(modifier) {
+        val lineWidth = 3.dp.toPx()
+        val inset = lineWidth / 2
+        val arcSize = Size(size.width - lineWidth, size.height - lineWidth)
+        drawArc(
+            color = Color.White.copy(alpha = 0.3f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = arcSize,
+            style = Stroke(width = lineWidth),
+        )
+        drawArc(
+            color = Color.White,
+            startAngle = -90f,
+            sweepAngle = 360f * trimmed,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = arcSize,
+            style = Stroke(width = lineWidth, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/**
+ * `VideoTileFramePreferenceKey`: every visible tile's own on-screen frame (window coordinates, dp), keyed by
+ * `MediaAsset.localIdentifier` (a draft's `assetIdentifier` for a Drafts tile). `HomeExpansionContainer` reads these
+ * live so a close lands on whichever tile is current, including after Processing's own swipe-to-browse moves to a
+ * neighbor. SwiftUI's key climbs the tree on its own; here `HomeView` provides the callback and each tile reports its
+ * frame as it changes, then `null` as it leaves the composition (scrolled off), so a tile that isn't on screen has no
+ * frame — the latest report wins, as the key's merge does.
+ */
+val LocalVideoTileFrameReporter = compositionLocalOf<(identifier: String, frame: CGRect?) -> Unit> { { _, _ -> } }
 
 /**
  * The static side of Home's grid cell (`@Composable fun VideoTileView`, which sits beside this object): its
