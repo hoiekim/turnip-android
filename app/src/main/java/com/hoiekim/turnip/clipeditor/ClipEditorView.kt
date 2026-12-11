@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -372,7 +372,7 @@ private fun RowScope.TopRow(
 @Composable
 private fun BackButton(viewModel: ClipEditorViewModel, onCommit: (ClipEditorResult) -> Unit, close: () -> Unit) {
     ScrimIconButton(
-        systemImage = Icons.Filled.ArrowBackIosNew,
+        systemImage = Icons.AutoMirrored.Filled.ArrowBackIos,
         accessibilityLabel = "Back to clips",
         modifier = Modifier.testTag("clip-editor-back"),
     ) {

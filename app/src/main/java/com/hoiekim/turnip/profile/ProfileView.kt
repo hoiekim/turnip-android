@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -107,7 +105,6 @@ import com.hoiekim.turnip.app.ProfileScreenShape
 import com.hoiekim.turnip.contribution.VocabularyStore
 import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.TurnipTheme
-import com.hoiekim.turnip.designsystem.screenHeaderItemPlacement
 import com.hoiekim.turnip.designsystem.touchTarget
 import com.hoiekim.turnip.designsystem.weight
 import com.hoiekim.turnip.foundation.CGFloat
@@ -354,18 +351,15 @@ fun ProfileNavigationBar(
     content: @Composable () -> Unit,
 ) {
     val controlsOutsidePages = LocalRootTopControlsOutsidePages.current
-    Box(modifier.fillMaxSize()) {
-        WordmarkNavigationBar(isScrolled = isScrolled, content = content)
-        if (!controlsOutsidePages) {
-            SettingsToolbarButton(
-                action = showSettings,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                    .screenHeaderItemPlacement(hangsFromStatusBar = false),
-            )
-        }
-    }
+    WordmarkNavigationBar(
+        isScrolled = isScrolled,
+        modifier = modifier,
+        // The bar's own trailing item, as Home's filter and gear are (iOS 26's `ToolbarItem`).
+        trailingControls = if (controlsOutsidePages) null else {
+            { SettingsToolbarButton(action = showSettings) }
+        },
+        content = content,
+    )
 }
 
 /**

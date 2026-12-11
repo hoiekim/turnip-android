@@ -35,7 +35,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterAlt
@@ -999,7 +999,7 @@ private fun Modifier.headerControl(isEnabled: Boolean): Modifier =
 @Composable
 internal fun ClipBackButton(label: String, tag: String, isEnabled: Boolean, action: () -> Unit) {
     ClipHeaderIconButton(
-        icon = Icons.AutoMirrored.Rounded.ArrowBackIos,
+        icon = Icons.AutoMirrored.Filled.ArrowBackIos,
         label = label,
         tag = tag,
         isEnabled = isEnabled,
