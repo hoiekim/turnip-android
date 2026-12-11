@@ -126,7 +126,7 @@ Imports: every Swift type is module-wide, so a Kotlin file may wildcard-import a
 - `accessibilityLabel` → `semantics { contentDescription = … }`; `accessibilityValue` → `stateDescription`;
   `accessibilityIdentifier` → `Modifier.testTag("<same string>")` (the root sets `testTagsAsResourceId`).
   Announcements → `View.announceForAccessibility` through `designsystem.AccessibilityAnnouncement`.
-- Screens built in separate parts call each other through fixed signatures (wave 2's UI contract). Shared UI pieces:
+- Screens built in separate parts call each other through fixed signatures (the UI contract the screens were ported against). Shared UI pieces:
   `app/VerticalBar.kt` (the side system bar a screen lays its top controls down), `media/BareVideoPlayerView.kt`
   (the chrome-less video surface on a `TextureView`), and CompositionLocal "reporters" in place of SwiftUI
   preference keys that flow up (`LocalProcessingPlayerReporter`, `LocalProcessingVideoFrameReporter`,
@@ -157,8 +157,9 @@ Imports: every Swift type is module-wide, so a Kotlin file may wildcard-import a
 
 ## 7. Working in parallel
 
-Each part of the port is built in its own git worktree. Types a part needs from a domain another part owns,
-and that don't exist yet in the tree, are declared as **stubs** under `app/src/stubs/java/…` in that domain's
-package: the Swift declaration's API mirrored by the rules above, bodies `TODO("stub")`. `app/build.gradle.kts`
-compiles `src/stubs` when it exists. Stubs are deleted when the parts are merged, so a stub must follow the
-naming rules exactly; never put real logic in one. Never edit another domain's real files.
+The port was built by parts, each in its own git worktree, and merged. A part that needed types from a domain
+another part owned, and that didn't exist in the tree yet, declared them as **stubs** under `app/src/stubs/java/…`
+in that domain's package: the Swift declaration's API mirrored by the rules above, bodies `TODO("stub")`, never real
+logic. The owner deleted them when it implemented the same signatures, so the merged tree has no stubs and no stubs
+source set. Work split the same way again follows the same rule (add `getByName("main").kotlin.directories.add(
+"src/stubs/java")` back for the duration), and a part never edits another domain's real files.
