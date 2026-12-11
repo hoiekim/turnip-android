@@ -146,7 +146,8 @@ class FarmClient(
 
     suspend fun registerSource(registration: SourceRegistrationRequest, session: String): SourceRegistration {
         val body = registration.copy(storefrontCountry = storefrontCountry())
-        return decode(SourceRegistration.serializer(), send("POST", "api/sources", body = body.json(), session = session))
+        val response = send("POST", "api/sources", body = body.json(), session = session)
+        return decode(SourceRegistration.serializer(), response)
     }
 
     /**
@@ -257,8 +258,11 @@ class FarmClient(
             } catch (_: Exception) {
                 null
             }
-            val error = envelope?.error
-                ?: return if (response.statusCode == 401) FarmError.Unauthenticated else FarmError.Http(response.statusCode)
+            val error = envelope?.error ?: return if (response.statusCode == 401) {
+                FarmError.Unauthenticated
+            } else {
+                FarmError.Http(response.statusCode)
+            }
             errorsByCode[error.code]?.let { return it }
             return when (error.code) {
                 "RATE_LIMITED" -> FarmError.RateLimited(retryAfter(response.header("Retry-After")))

@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The farm account: Sign in with Google exchanged for a farm session, sign-out, and account deletion
@@ -36,13 +37,31 @@ import java.util.Base64
  * `@MainActor`.
  */
 class FarmAccount(val client: FarmClient?, val credentials: FarmCredentials) {
-    var isSignedIn: Boolean by mutableStateOf(client != null && credentials.sessionToken != null)
-        private set
+    private var isSignedInState: Boolean by mutableStateOf(client != null && credentials.sessionToken != null)
+    private val signInObservers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    var isSignedIn: Boolean
+        get() = isSignedInState
+        private set(value) {
+            isSignedInState = value
+            signInObservers.forEach { it(value) }
+        }
     var isWorking: Boolean by mutableStateOf(false)
         private set
 
     /** The raw nonce of the sign-in attempt in flight; its SHA-256 went on the Google request. */
     private var pendingNonce: String? = null
+
+    /**
+     * iOS's `$isSignedIn` publisher: [observer] hears the value now, then every assignment as it is made, an
+     * unchanged one included. Compose reads [isSignedIn] as snapshot state; the outbox needs every sign-out and
+     * sign-in in order, which snapshot observation can merge. Close the result to stop.
+     */
+    fun observeIsSignedIn(observer: (Boolean) -> Unit): AutoCloseable {
+        signInObservers += observer
+        observer(isSignedIn)
+        return AutoCloseable { signInObservers -= observer }
+    }
 
     /** Whether this build points at a farm at all. Without one, no farm control is shown. */
     val isAvailable: Boolean get() = client != null
@@ -188,7 +207,8 @@ data class GoogleSignInCredential(val idToken: String) {
         get() = try {
             val payload = idToken.split('.').getOrNull(1) ?: return null
             val json = Base64.getUrlDecoder().decode(payload).toString(Charsets.UTF_8)
-            farmJson.parseToJsonElement(json).jsonObject["sub"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }
+            val subject = farmJson.parseToJsonElement(json).jsonObject["sub"]?.jsonPrimitive?.contentOrNull
+            subject?.takeIf { it.isNotEmpty() }
         } catch (_: IllegalArgumentException) {
             null
         }

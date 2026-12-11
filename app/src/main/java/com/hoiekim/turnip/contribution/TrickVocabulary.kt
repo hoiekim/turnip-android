@@ -108,7 +108,11 @@ data class TrickVocabulary(
                 personal.add(normalized(synonym.name))
             }
         }
-        return TrickVocabulary(taxonomyVersion = taxonomyVersion, entries = entries.toList(), personalSpellings = personal)
+        return TrickVocabulary(
+            taxonomyVersion = taxonomyVersion,
+            entries = entries.toList(),
+            personalSpellings = personal,
+        )
     }
 
     /** The canonical name [name] is spelled as, ignoring case and spacing; null outside the vocabulary. */
@@ -332,7 +336,7 @@ class VocabularyStore(
         val cached = cacheURL
             ?.let { runCatching { it.readBytes() }.getOrNull() }
             ?.let { runCatching { TurnipJson.decodeFromString<TrickVocabulary>(it.decodeToString()) }.getOrNull() }
-        val farm = listOfNotNull(TrickVocabulary.seed, cached).maxByOrNull { it.taxonomyVersion } ?: TrickVocabulary.seed
+        val farm = listOfNotNull(TrickVocabulary.seed, cached).maxBy { it.taxonomyVersion }
         val file = synonymsURL
             ?.let { runCatching { it.readBytes() }.getOrNull() }
             ?.let { runCatching { TurnipJson.decodeFromString<SynonymsFile>(it.decodeToString()) }.getOrNull() }
