@@ -300,9 +300,8 @@ data class LegacyMatcher(
 
     fun fits(source: LibrarySource): List<String> {
         val recordedAt = source.recordedAt ?: return emptyList()
-        val range = recordedAt.addingTimeInterval(-sourceDateTolerance)..recordedAt.addingTimeInterval(
-            sourceDateTolerance,
-        )
+        val range =
+            recordedAt.addingTimeInterval(-sourceDateTolerance)..recordedAt.addingTimeInterval(sourceDateTolerance)
         return unclaimed(range)
             .filter { abs(it.duration - source.duration) <= sourceDurationTolerance }
             .map { it.localID }

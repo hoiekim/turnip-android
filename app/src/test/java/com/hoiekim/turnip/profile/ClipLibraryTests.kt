@@ -997,7 +997,12 @@ class ClipLibraryTests {
             listOf(item(2.0, names = listOf("gainer"))),
             recordSaved = {
                 listOf(
-                    EarnedAchievement(trick = "gainer", kind = AchievementKind.level, step = 1, earnedAt = Instant.now()),
+                    EarnedAchievement(
+                        trick = "gainer",
+                        kind = AchievementKind.level,
+                        step = 1,
+                        earnedAt = Instant.now(),
+                    ),
                 )
             },
             announceAfterScreenChange = { spokenAfter.add(it) },
