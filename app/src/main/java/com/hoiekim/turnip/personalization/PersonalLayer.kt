@@ -16,6 +16,7 @@ import com.hoiekim.turnip.trickmodel.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -83,6 +84,7 @@ class PersonalRebuildScheduler(
  * newer vocabulary, or the user marking two tricks as one or separating them (`docs/PROFILE_DESIGN.md` §4.5). Like a
  * Combine `$property`, it delivers the current vocabulary first.
  */
+@OptIn(FlowPreview::class)
 class PersonalLayer(
     private val library: ClipLibrary,
     settings: TurnipSettingsStore,
@@ -114,7 +116,10 @@ class PersonalLayer(
     private var cache: PersonalCache? = null
     private var refreshTask: Job? = null
 
-    /** The last write or delete of the cache's file: each waits on the one before, so the file ends as the last call left it. */
+    /**
+     * The last write or delete of the cache's file: each waits on the one before, so the file ends as the last call
+     * left it.
+     */
     private var lastFileChange: Job? = null
 
     init {

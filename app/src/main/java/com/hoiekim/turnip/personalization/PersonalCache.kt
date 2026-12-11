@@ -54,7 +54,7 @@ data class PersonalCacheStore(val fileURL: File?) {
         val file = fileURL ?: return
         try {
             val data = TurnipJson.encodeToString(PersonalCache.serializer(), cache)
-            val directory = file.absoluteFile.parentFile
+            val directory = checkNotNull(file.absoluteFile.parentFile)
             directory.mkdirs()
             // Written beside the file and moved over it, so a reader never sees half of it (`.atomic` on iOS).
             val partial = File.createTempFile(file.name, ".tmp", directory)

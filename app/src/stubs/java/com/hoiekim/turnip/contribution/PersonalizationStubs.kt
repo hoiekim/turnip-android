@@ -42,12 +42,14 @@ class VocabularyStore private constructor() {
 
 /**
  * Turnip/Contribution/ContributionPose.swift. `canonicalFrames(of:frameCount:)` returns Swift's `(start:, end:)`
- * tuple; personalization only destructures it, so any two-component type fits.
+ * tuple; personalization only destructures it.
  */
 data class ContributionPose(val sampleRate: Float, val slots: List<List<Float>?>) {
+    data class CanonicalFrames(val start: Int, val end: Int)
+
     companion object {
         const val canonicalRate: Float = 10f
 
-        fun canonicalFrames(window: TrickWindow, count: Int): Pair<Int, Int> = TODO("stub")
+        fun canonicalFrames(window: TrickWindow, frameCount: Int): CanonicalFrames = TODO("stub")
     }
 }
