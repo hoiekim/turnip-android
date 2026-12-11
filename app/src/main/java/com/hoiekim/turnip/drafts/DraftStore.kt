@@ -367,7 +367,5 @@ class DraftStore(
 
 sealed class DraftStoreError(message: String) : Exception(message) {
     /** The app has no storage to keep a draft in. */
-    object NoStorage : DraftStoreError("Turnip couldn't keep the take as a draft.") {
-        private fun readResolve(): Any = NoStorage
-    }
+    data object NoStorage : DraftStoreError("Turnip couldn't keep the take as a draft.")
 }

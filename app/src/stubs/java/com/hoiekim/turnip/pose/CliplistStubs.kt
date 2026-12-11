@@ -6,6 +6,7 @@ import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.foundation.CMTime
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.trickdetection.TrickWindow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.net.URI
 
@@ -19,7 +20,11 @@ data class PoseKeypoint(val name: String, val y: Float, val x: Float, val confid
 }
 
 @Serializable
-data class PoseFrameResult(val frameIndex: Int, val timestamp: TimeInterval, val keypoints: List<PoseKeypoint>)
+data class PoseFrameResult(
+    @SerialName("f") val frameIndex: Int,
+    @SerialName("t") val timestamp: TimeInterval,
+    @SerialName("k") val keypoints: List<PoseKeypoint>,
+)
 
 @Serializable
 data class PoseTrack(val id: Int, val frames: List<PoseFrameResult>)
