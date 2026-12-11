@@ -65,6 +65,7 @@ import com.hoiekim.turnip.designsystem.*
  * Draws the sheet's whole content, header included — the title with "Done" ([onDismiss]) at its trailing end — over
  * the grouped list's own background; the sheet presenting it places it below the status bar and handles system Back.
  */
+@Suppress("ModifierParameter") // The UI contract's fixed order: the Swift init's parameters, then modifier.
 @Composable
 fun SettingsView(
     settings: TurnipSettingsStore,
@@ -88,7 +89,10 @@ fun SettingsView(
                 footer = "Real-time scores pose while you record and skips analysis for a take it fully covers. " +
                     "Offline always analyzes after you stop recording.",
             ) {
-                AnalysisModePicker(selection = settings.analysisMode, onSelectionChange = { settings.analysisMode = it })
+                AnalysisModePicker(
+                    selection = settings.analysisMode,
+                    onSelectionChange = { settings.analysisMode = it },
+                )
             }
 
             SettingsSection(

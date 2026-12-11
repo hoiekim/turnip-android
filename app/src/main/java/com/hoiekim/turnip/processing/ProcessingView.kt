@@ -132,11 +132,13 @@ import kotlin.time.Duration.Companion.seconds
  * fetched; after a moment it blocks the screen with the same determinate progress Home shows, which
  * [cancelBrowsing] cancels. [trash] is what the trash beside "Clip it" does (none without it). [onRequestClose]
  * intercepts the back control's close so a presenter can play its reverse transition first, [onDismiss] being the
- * fallback; [dismissGestureHooks] hands a presenter this screen's swipe down live ([ProcessingView.DismissGestureHooks]).
+ * fallback; [dismissGestureHooks] hands a presenter this screen's swipe down live
+ * ([ProcessingView.DismissGestureHooks]).
  *
  * The player this screen owns is released when it leaves the composition; a presenter drawing it in a closing
  * flight ([LocalProcessingPlayerReporter]) keeps this screen composed until the flight lands.
  */
+@Suppress("ModifierParameter") // The UI contract's fixed order: the Swift init's parameters, then modifier.
 @Composable
 fun ProcessingView(
     video: SelectedVideo,

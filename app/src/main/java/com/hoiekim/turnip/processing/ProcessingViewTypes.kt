@@ -13,10 +13,10 @@ data class ProcessingDestinationActions(
 )
 
 /**
- * `ProcessingPlayerPreferenceKey`: Processing's stage reports its player outward, so a Photos-style expansion transition
- * can render the same player in its flying card (`HomeExpansionContainer`). SwiftUI preferences flow up the tree; here
- * the container provides the callback and Processing calls it with its player, never with null once it has one (the
- * key reduces to the latest non-nil value).
+ * `ProcessingPlayerPreferenceKey`: Processing's stage reports its player outward, so a Photos-style expansion
+ * transition can render the same player in its flying card (`HomeExpansionContainer`). SwiftUI preferences flow up the
+ * tree; here the container provides the callback and Processing calls it with its player, never with null once it has
+ * one (the key reduces to the latest non-nil value).
  */
 val LocalProcessingPlayerReporter = compositionLocalOf<(ExoPlayer?) -> Unit> { {} }
 

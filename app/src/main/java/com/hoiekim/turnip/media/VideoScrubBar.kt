@@ -58,6 +58,7 @@ import kotlin.math.roundToLong
  * [onScrubbingChanged] reports every scrub start and end to the caller — `ProcessingView` uses it to keep its own
  * swipe-to-browse gesture from also acting on a drag that's scrubbing this track.
  */
+@Suppress("ModifierParameter") // The UI contract's fixed order: the Swift init's parameters, then modifier.
 @Composable
 fun VideoScrubBar(
     player: ExoPlayer,
@@ -190,7 +191,11 @@ fun VideoScrubBar(
                         val radius = CornerRadius(size.height / 2)
                         drawRoundRect(Color.White.copy(alpha = 0.3f), cornerRadius = radius)
                         val fraction = VideoScrubBar.fraction(currentTime, duration).toFloat()
-                        drawRoundRect(Color.White, size = Size(size.width * fraction, size.height), cornerRadius = radius)
+                        drawRoundRect(
+                            Color.White,
+                            size = Size(size.width * fraction, size.height),
+                            cornerRadius = radius,
+                        )
                     },
             )
             MuteButton(isMuted = isMuted) {
