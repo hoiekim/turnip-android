@@ -122,6 +122,19 @@ same name with the same test methods.
   run them, as `turnip-ios`'s CI does not run its UI tests. A PR that changes
   code only they cover owes a device run in its test plan.
 
+  The UI tests (`app/src/androidTest/.../uitests/`) launch the app into the
+  debug build's screenshot harnesses, the same `-screenshot…` flags as
+  `turnip-ios`. Run one class with
+  `-Pandroid.testInstrumentationRunnerArguments.class=com.hoiekim.turnip.uitests.ScreenshotTests`.
+  On an emulator, use 3-button navigation and the on-screen keyboard (hardware
+  keyboard off). Screenshots land in the app's external files directory under
+  `screenshots/`, and each path is logged as `TURNIP_SCREENSHOT:` (tag
+  `TurnipUITests`). To open a harness by hand on a debug build:
+
+  ```bash
+  adb shell am start -n com.hoiekim.turnip/.app.MainActivity --esa args -screenshotClipList
+  ```
+
 ### Detection evaluation
 
 Unit tests pin the detector's rules on synthetic poses; whether those rules

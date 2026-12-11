@@ -15,7 +15,7 @@ reference; read the section of `docs/UIUX.md`, `docs/DESIGN.md` etc. that a scre
 | `Turnip/<Domain>/X.swift` | `app/src/main/java/com/hoiekim/turnip/<domain>/X.kt` |
 | `TurnipTests/XTests.swift` (logic) | `app/src/test/java/com/hoiekim/turnip/<domain>/XTests.kt` (plain JVM, JUnit4) |
 | `TurnipTests/XTests.swift` (needs real codecs, LiteRT, camera, MediaStore) | `app/src/androidTest/java/com/hoiekim/turnip/<domain>/XTests.kt` (instrumented, on a device or emulator) |
-| `TurnipUITests/*.swift` | `app/src/androidTest/java/com/hoiekim/turnip/ui/*.kt` |
+| `TurnipUITests/*.swift` | `app/src/androidTest/java/com/hoiekim/turnip/uitests/*.kt` |
 | `Turnip/Resources/*` | `app/src/main/res`, `AndroidManifest.xml` |
 | `Turnip/Models/*.tflite` | `app/src/main/assets/models/` (fetched by the build, never committed) |
 
