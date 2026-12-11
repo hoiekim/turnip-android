@@ -138,9 +138,16 @@ name the directory on the run; without it the test skips:
 adb push ~/turnip-eval /sdcard/Android/data/com.hoiekim.turnip/files/turnip-eval
 ./gradlew connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.hoiekim.turnip.processing.TrickDetectionEvaluationTests \
-  -Pandroid.testInstrumentationRunnerArguments.turnipEvalDir=/sdcard/Android/data/com.hoiekim.turnip/files/turnip-eval \
-  -Pandroid.testInstrumentationRunnerArguments.turnipEvalLabel=my-change
+  -Pandroid.testInstrumentationRunnerArguments.TURNIP_EVAL_DIR=/sdcard/Android/data/com.hoiekim.turnip/files/turnip-eval \
+  -Pandroid.testInstrumentationRunnerArguments.TURNIP_EVAL_LABEL=my-change
 ```
+
+Each run writes its scored clips to `<dir>/results/<label>.json` and the
+pose it scored to `<dir>/pose/`; the report also goes to logcat, each line
+prefixed `TURNIP_EVAL`. `TURNIP_EVAL_REUSE_POSE=1` re-runs
+detection on that saved pose instead of scoring the footage again — the
+quick loop for a threshold change — and `TURNIP_EVAL_PEOPLE=everyone`
+follows everyone instead of one person.
 
 ## Lint
 
