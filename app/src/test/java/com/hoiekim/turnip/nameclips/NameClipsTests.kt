@@ -194,10 +194,10 @@ class NameClipsTests {
         model.save()
 
         val plan = model.contributionPlan()
-        assertEquals(listOf(first.id, second.id), plan.clips.map { it.first.id })
+        assertEquals(listOf(first.id, second.id), plan.clips.map { it.item.id })
         assertEquals(
             listOf(ContributionPlan.ClipStatus.ready, ContributionPlan.ClipStatus.otherPerson),
-            plan.clips.map { it.second },
+            plan.clips.map { it.status },
         )
         assertEquals(listOf(first.id), plan.source?.clips?.map { it.clipID })
         assertEquals(VideoIdentity.videoID("asset-1"), plan.source?.videoID)
@@ -301,7 +301,7 @@ class NameClipsTests {
     fun saveClipsQueuesTheClipsOnceTheAccountHasAgreed() = runTest {
         val model = viewModel(listOf(item(1.0, names = cork)), poseFrames = posed(0.0, 10.0), contributes = true)
         val credentials = FarmCredentials(store = MemorySecrets())
-        credentials.signedIn(sessionToken = "tok", appleUserID = "user-1")
+        credentials.signedIn(sessionToken = "tok", userID = "user-1")
         credentials.agreeAndRecordOnFarm()
         credentials.signedOut()
         val account = FarmAccount(client = ScriptedFarm(emptyList()).client, credentials = credentials)
@@ -427,7 +427,7 @@ class NameClipsTests {
             offerContributing = offer(settings),
         )
         val credentials = FarmCredentials(store = MemorySecrets())
-        credentials.signedIn(sessionToken = "tok", appleUserID = "user-1")
+        credentials.signedIn(sessionToken = "tok", userID = "user-1")
         credentials.agreeAndRecordOnFarm()
         val account = FarmAccount(client = ScriptedFarm(emptyList()).client, credentials = credentials)
 

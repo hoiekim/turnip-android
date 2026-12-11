@@ -59,5 +59,5 @@ class ClipEditorSource(
 data class ClipEditorResult(
     val window: TrickWindow,
     val cropRect: NormalizedRect,
-    val followCrop: FollowCrop?,
+    val followCrop: FollowCrop? = null,
 )
