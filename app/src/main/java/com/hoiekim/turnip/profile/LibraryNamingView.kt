@@ -397,8 +397,7 @@ private fun NamingPage(
                     isFieldFocused = isFieldFocused,
                     isCurrent = isCurrent,
                     namesCount = clip.names.size,
-                )
-                .padding(bottom = 8.dp),
+                ),
         )
     }
 }
