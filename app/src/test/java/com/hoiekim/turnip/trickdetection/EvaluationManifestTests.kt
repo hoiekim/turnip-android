@@ -104,7 +104,13 @@ class EvaluationManifestTests {
 
     @Test
     fun testRejectsAWindowThatIsNotStartBeforeEnd() {
-        val cases = listOf("[[7.3]]", "[[7.3, 10.5, 12]]", "[[10.5, 7.3]]", "[[7.3, 7.3]]", """[{ "window": [10.5, 7.3] }]""")
+        val cases = listOf(
+            "[[7.3]]",
+            "[[7.3, 10.5, 12]]",
+            "[[10.5, 7.3]]",
+            "[[7.3, 7.3]]",
+            """[{ "window": [10.5, 7.3] }]""",
+        )
         for (case in cases) {
             assertThrows(case) { decodeTricks(case) }
         }

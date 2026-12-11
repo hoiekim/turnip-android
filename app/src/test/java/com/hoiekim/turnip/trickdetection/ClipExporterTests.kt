@@ -323,7 +323,10 @@ class ClipExporterTests {
         }
     }
 
-    /** The zoom and turn are about the moving center: wherever it is, the center lands in the middle of the output frame. */
+    /**
+     * The zoom and turn are about the moving center: wherever it is, the center lands in the middle of the output
+     * frame.
+     */
     @Test
     fun testAFollowCropZoomsAndTurnsAboutItsMovingCenter() {
         val crop = followCrop(scale = 2.0, rotationRadians = 0.3)
@@ -448,7 +451,10 @@ class ClipExporterTests {
     @Test
     fun testAZoomedOutFramingDrawsTheSourceAtItsOwnSize() {
         val fullFrame = NormalizedRect(minX = 0f, maxX = 1f, minY = 0f, maxY = 1f)
-        val cases = listOf(9.0 / 16 to CGSize(width = 1920.0, height = 3414.0), 1.0 to CGSize(width = 1920.0, height = 1920.0))
+        val cases = listOf(
+            9.0 / 16 to CGSize(width = 1920.0, height = 3414.0),
+            1.0 to CGSize(width = 1920.0, height = 1920.0),
+        )
         for ((ratio, size) in cases) {
             val crop = followCrop().copy(aspectRatio = ratio)
             val transform = unwrap(

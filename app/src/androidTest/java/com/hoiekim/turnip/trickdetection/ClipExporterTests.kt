@@ -141,8 +141,15 @@ class ClipExporterTests {
                 resting = FollowFraming(center = CGPoint(32.0, 18.0), scale = 1.0, rotationRadians = 0.0),
                 isAutoFollow = false,
             )
-            val spec = ClipSpec(window = TrickWindow(startTime = 0.0, endTime = 5.0), cropRect = cropRect, followCrop = crop)
-            val frameRate = ClipExporter.exportFrameRate(nominalFrameRate = nominal, minFrameDuration = minFrameDuration)
+            val spec = ClipSpec(
+                window = TrickWindow(startTime = 0.0, endTime = 5.0),
+                cropRect = cropRect,
+                followCrop = crop,
+            )
+            val frameRate = ClipExporter.exportFrameRate(
+                nominalFrameRate = nominal,
+                minFrameDuration = minFrameDuration,
+            )
 
             val transform = ClipExporter.renderTransform(
                 spec = spec,

@@ -193,7 +193,9 @@ class CropPathCalculatorTests {
         )
     }
 
-    /** A median keeps steady motion and steps alike: away from the window's ends, each sample's box is still its own. */
+    /**
+     * A median keeps steady motion and steps alike: away from the window's ends, each sample's box is still its own.
+     */
     @Test
     fun testTheDespikeLeavesSteadyMotionAlone() {
         val frames = (0 until 30).map { athlete(it.toDouble() * 0.1, x = 0.2f + 0.01f * it.toFloat()) }
@@ -400,7 +402,9 @@ class CropPathCalculatorTests {
     fun testRectAtInterpolatesBetweenKeyframesAndHoldsOutsideThem() {
         val left = NormalizedRect(minX = 0f, maxX = 0.2f, minY = 0f, maxY = 0.5f)
         val right = NormalizedRect(minX = 0.4f, maxX = 0.6f, minY = 0.5f, maxY = 1f)
-        val path = CropPath(keyframes = listOf(CropKeyframe(time = 1.0, rect = left), CropKeyframe(time = 2.0, rect = right)))
+        val path = CropPath(
+            keyframes = listOf(CropKeyframe(time = 1.0, rect = left), CropKeyframe(time = 2.0, rect = right)),
+        )
 
         assertEquals(left, path.rect(0.0))
         assertEquals(right, path.rect(3.0))

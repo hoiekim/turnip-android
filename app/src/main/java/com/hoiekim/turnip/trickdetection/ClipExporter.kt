@@ -81,9 +81,7 @@ data class ExportedClip(
  * user (`exportOneClip` in `ClipListViewModel`) flatten them with `message`, iOS's `localizedDescription`.
  */
 sealed class ClipExportError(message: String) : Exception(message) {
-    data object NoVideoTrack : ClipExportError("This video has no video track to export.") {
-        private fun readResolve(): Any = NoVideoTrack
-    }
+    data object NoVideoTrack : ClipExportError("This video has no video track to export.")
 
     data class InvalidTimeRange(val window: TrickWindow) :
         ClipExportError("This clip's time window is outside the video, so it couldn't be exported.")
@@ -93,9 +91,11 @@ sealed class ClipExportError(message: String) : Exception(message) {
 
     data class ExportFailed(val reason: String) : ClipExportError("Couldn't export this clip. ($reason)")
 
-    data object Cancelled : ClipExportError("The export was cancelled.") {
-        private fun readResolve(): Any = Cancelled
-    }
+    /**
+     * Kept for parity with iOS's cases; a cancelled export here rethrows the coroutine's own cancellation instead, so
+     * structured concurrency sees it.
+     */
+    data object Cancelled : ClipExportError("The export was cancelled.")
 }
 
 /**
@@ -561,8 +561,11 @@ class ClipExporter(private val context: Context = AppEnvironment.appContext) {
         val timeRange = CMTimeRange.fromStartEnd(CMTime.of(range.start, 600), CMTime.of(range.endInclusive, 600))
         // The ranges are computed here, where spec.window is in hand, so an empty video range reports
         // InvalidTimeRange (a deterministic bad window), not the retryable ExportFailed.
-        val ranges = insertRanges(trim = timeRange, videoTrack = videoTrack.timeRange, audioTrack = source.audioTimeRange)
-            ?: throw ClipExportError.InvalidTimeRange(spec.window)
+        val ranges = insertRanges(
+            trim = timeRange,
+            videoTrack = videoTrack.timeRange,
+            audioTrack = source.audioTimeRange,
+        ) ?: throw ClipExportError.InvalidTimeRange(spec.window)
         val frameRate = exportFrameRate(videoTrack.nominalFrameRate, videoTrack.minFrameDuration)
         val transform = renderTransform(
             spec = spec,
@@ -808,8 +811,11 @@ internal data class SourceTracks(
                 for (index in 0 until extractor.trackCount) {
                     val format = extractor.getTrackFormat(index)
                     val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                    val trackDurationUs =
-                        if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+                    val trackDurationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                        format.getLong(MediaFormat.KEY_DURATION)
+                    } else {
+                        0L
+                    }
                     durationUs = maxOf(durationUs, trackDurationUs)
                     if (mime.startsWith("video/") && video == null) {
                         video = readVideoTrack(context, uri, extractor, index, format, trackDurationUs)

@@ -342,7 +342,11 @@ class MotionSignalBuilderTests {
                     confidence = if (name in dropped) 0.05f else 0.9f,
                 )
             }
-            return PoseFrameResult(frameIndex = index * 3, timestamp = index.toDouble() * interval, keypoints = keypoints)
+            return PoseFrameResult(
+                frameIndex = index * 3,
+                timestamp = index.toDouble() * interval,
+                keypoints = keypoints,
+            )
         }
 
         /** One whole-body frame per hip x position, y fixed. */

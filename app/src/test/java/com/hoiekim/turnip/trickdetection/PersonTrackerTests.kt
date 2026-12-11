@@ -107,8 +107,11 @@ class PersonTrackerTests {
     private fun person(index: Int, x: Float, y: Float = 0.5f): DetectedPerson =
         fixture(PoseFixture.body(index = index, hip = x to y).keypoints)
 
-    private fun frame(index: Int, people: List<DetectedPerson>): MultiPoseFrame =
-        MultiPoseFrame(frameIndex = index * 3, timestamp = index.toDouble() * PoseFixture.frameInterval, people = people)
+    private fun frame(index: Int, people: List<DetectedPerson>): MultiPoseFrame = MultiPoseFrame(
+        frameIndex = index * 3,
+        timestamp = index.toDouble() * PoseFixture.frameInterval,
+        people = people,
+    )
 
     /** The hip midpoint's x in each frame the person was seen in, rounded to keep float noise out. */
     private fun hipXs(track: PoseTrack): List<Float> = track.frames.mapNotNull { frame ->
@@ -160,12 +163,16 @@ class PersonTrackerTests {
                 val layout = standingLayout[name] ?: (0f to 0f)
                 PoseKeypoint(
                     name = name,
-                    y = hip.second + layout.second * torso + 0f,
-                    x = hip.first + layout.first * torso + 0f,
+                    y = hip.second + layout.second * torso,
+                    x = hip.first + layout.first * torso,
                     confidence = 0.9f,
                 )
             }
-            return PoseFrameResult(frameIndex = index * 3, timestamp = index.toDouble() * frameInterval, keypoints = keypoints)
+            return PoseFrameResult(
+                frameIndex = index * 3,
+                timestamp = index.toDouble() * frameInterval,
+                keypoints = keypoints,
+            )
         }
     }
 }

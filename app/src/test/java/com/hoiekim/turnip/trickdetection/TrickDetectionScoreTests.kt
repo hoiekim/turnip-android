@@ -241,7 +241,8 @@ class TrickDetectionScoreTests {
         )
     }
 
-    private fun window(start: TimeInterval, end: TimeInterval): TrickWindow = TrickWindow(startTime = start, endTime = end)
+    private fun window(start: TimeInterval, end: TimeInterval): TrickWindow =
+        TrickWindow(startTime = start, endTime = end)
 
     private fun clip(start: TimeInterval, end: TimeInterval, crop: NormalizedRect): ProcessedClip =
         ProcessedClip(window = window(start, end), cropRect = crop)

@@ -115,7 +115,8 @@ class TrickDetectionScore(clips: List<ProcessedClip>, tricks: List<LabelledTrick
 
     /** One outcome per labelled trick, in label order. */
     val outcomes: List<Outcome> = tricks.map { trick ->
-        val coverages = clips.map { overlap(it.window, trick.window) / (trick.window.endInclusive - trick.window.start) }
+        val length = trick.window.endInclusive - trick.window.start
+        val coverages = clips.map { overlap(it.window, trick.window) / length }
         val catching = clips.zip(coverages).filter { it.second >= caughtCoverage - 1e-9 }.map { it.first }
         if (catching.isNotEmpty()) {
             val position = trick.position ?: return@map Outcome.caught
@@ -133,7 +134,8 @@ class TrickDetectionScore(clips: List<ProcessedClip>, tricks: List<LabelledTrick
     val duplicates: Int = tricks.count { trick -> clips.count { overlap(it.window, trick.window) > 0 } > 1 }
 
     /** Total clip length, buffers included and not clamped to the video's duration. */
-    val clipSeconds: TimeInterval = clips.fold(0.0) { total, clip -> total + clip.window.endTime - clip.window.startTime }
+    val clipSeconds: TimeInterval =
+        clips.fold(0.0) { total, clip -> total + clip.window.endTime - clip.window.startTime }
 
     val caught: Int get() = count(Outcome.caught)
     val wrongPerson: Int get() = count(Outcome.wrongPerson)
