@@ -34,6 +34,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.hoiekim.turnip.designsystem.TurnipTheme
+import com.hoiekim.turnip.settings.SettingsList
 
 /**
  * SwiftUI's inset-grouped `List` as the contribution screens use it, inside a sheet: an uppercase header, rounded
@@ -43,16 +44,17 @@ import com.hoiekim.turnip.designsystem.TurnipTheme
  * it.
  */
 internal object GroupedList {
-    val cornerRadius = 12.dp
-    val rowMinHeight = 44.dp
-    val rowHorizontalPadding = 16.dp
+    // The same metrics as Settings' list (`settings.SettingsList`), which the account section sits in.
+    val cornerRadius = SettingsList.cardShapeRadius
+    val rowMinHeight = SettingsList.rowMinHeight
+    val rowHorizontalPadding = SettingsList.rowHorizontalPadding
     val rowVerticalPadding = 11.dp
 
     /** How far a section sits in from the screen's edges. */
-    val sectionInset = 16.dp
+    val sectionInset = SettingsList.horizontalMargin
 
     /** The gap between one section's footer and the next section's header. */
-    val sectionSpacing = 32.dp
+    val sectionSpacing = SettingsList.sectionSpacing
 }
 
 /** The rows of a [GroupedSection], in order. */

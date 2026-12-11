@@ -97,6 +97,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import com.hoiekim.turnip.R
+import com.hoiekim.turnip.app.FloatingTabBarMetrics
 import com.hoiekim.turnip.app.LocalRootControlsInVerticalBar
 import com.hoiekim.turnip.app.LocalRootTopControlsOutsidePages
 import com.hoiekim.turnip.cliplist.ClipListDraft
@@ -988,13 +989,6 @@ private const val GALLERY_ITEMS_BEFORE_VIDEOS = 2
  */
 private val GALLERY_SECTION_SPACING = 8.dp - GalleryGrid.spacing.dp
 
-/**
- * `FloatingTabBarMetrics.clearance`: room the root's floating tab bar takes over the page's foot, which it overlays
- * rather than reserving. `RootTabView` (the app shell) owns the metric on iOS; it isn't in this part of the port, so
- * Home keeps the same value here.
- */
-private val FLOATING_TAB_BAR_CLEARANCE = 100.dp
-
 @Composable
 private fun GalleryGridContent(
     viewModel: VideoLibraryViewModel,
@@ -1084,7 +1078,7 @@ private fun GalleryGridContent(
         // (or the empty state) would end up permanently stuck underneath it.
         if (clearsTabBar) {
             item(key = "tab-bar-clearance", span = { GridItemSpan(maxLineSpan) }, contentType = "clearance") {
-                Spacer(Modifier.height(FLOATING_TAB_BAR_CLEARANCE - spacing))
+                Spacer(Modifier.height(FloatingTabBarMetrics.clearance.dp - spacing))
             }
         }
     }

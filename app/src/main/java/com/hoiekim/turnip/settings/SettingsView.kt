@@ -161,7 +161,8 @@ object SettingsList {
 
     /** `secondarySystemGroupedBackground`, elevated: a section's card. */
     val cardBackground = TurnipColors.tertiarySystemBackground
-    val cardShape = RoundedCornerShape(26.dp)
+    val cardShapeRadius = 26.dp
+    val cardShape = RoundedCornerShape(cardShapeRadius)
     val horizontalMargin = 16.dp
     val rowHorizontalPadding = 20.dp
     val rowMinHeight = 52.dp
