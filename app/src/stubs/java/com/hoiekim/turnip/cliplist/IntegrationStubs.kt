@@ -4,6 +4,7 @@ import com.hoiekim.turnip.clipeditor.ClipEditorResult
 import com.hoiekim.turnip.contribution.ClipName
 import com.hoiekim.turnip.contribution.LabelOrigin
 import com.hoiekim.turnip.designsystem.AccessibilityAnnouncing
+import com.hoiekim.turnip.foundation.CMTime
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.pose.PoseFrameResult
 import com.hoiekim.turnip.pose.PoseTrack
@@ -19,6 +20,7 @@ import java.io.File
 import java.net.URI
 import java.util.UUID
 
+
 // Stubs for the profile part (docs/PORTING.md §7): deleted at merge, replaced by the real port. The Name Clips tests
 // in ClipLibraryTests and DismissedWindowTests drive `ClipListViewModel`; its `AVAsset` is a `java.net.URI`.
 
@@ -32,7 +34,9 @@ data class ClipListItem(
     val isAutoDetected: Boolean = false,
     val proposal: ModelProposal? = null,
     val proposedFrames: IntRange? = null,
-)
+) {
+    val durationLabel: String get() = TODO("stub")
+}
 
 typealias ExportOneClip =
     suspend (spec: ClipSpec, asset: URI, directory: File, progress: (Double) -> Unit) -> File
@@ -80,4 +84,17 @@ class ClipListViewModel(
     fun applyEditorResult(result: ClipEditorResult, id: UUID): Unit = TODO("stub")
 
     fun delete(id: UUID): Unit = TODO("stub")
+}
+
+
+
+// Stubs for the pose part (docs/PORTING.md §7): ClipList declarations pose and media use.
+
+/** Stub of `ClipListItem.swift`'s `ClipListItem` (only the type is used, by `SelectedVideo.draftClips`). */
+
+/** Stub of `ClipThumbnailLoader.swift`'s `actor ClipThumbnailLoader`. */
+class ClipThumbnailLoader {
+    companion object {
+        val fallbackSeekTolerance: CMTime get() = TODO("stub")
+    }
 }

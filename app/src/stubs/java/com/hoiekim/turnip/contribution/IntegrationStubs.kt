@@ -4,6 +4,7 @@ import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.pose.PoseFrameResult
 import kotlinx.serialization.Serializable
 
+
 // Stubs for the profile part (docs/PORTING.md §7): deleted at merge, replaced by the real port.
 
 @Serializable
@@ -38,11 +39,14 @@ class VocabularyStore {
 }
 
 data class ContributionPose(val sampleRate: Float, val slots: List<List<Float>?>) {
+    val canonicalFrameCount: Int get() = TODO("stub")
     val tkp1: ByteArray get() = TODO("stub")
 
     val gzippedTKP1: ByteArray? get() = TODO("stub")
 
     companion object {
+        val canonicalRate: Float = 10f
+        val keypointCount: Int = 17
         /** `init?(frames:duration:)`. */
         fun frames(frames: List<PoseFrameResult>, duration: TimeInterval): ContributionPose? = TODO("stub")
 

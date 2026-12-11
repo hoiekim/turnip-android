@@ -8,6 +8,7 @@ import java.io.File
 import java.time.Instant
 import java.util.UUID
 
+
 // Stubs for the home part (docs/PORTING.md §7): replaced by the real port of Turnip/Drafts.
 
 data class Draft(
@@ -17,6 +18,10 @@ data class Draft(
     val clips: List<ClipListItem>? = null,
 ) {
     val assetIdentifier: String get() = TODO("stub")
+
+    companion object {
+        val assetIdentifierPrefix: String get() = TODO("stub")
+    }
 }
 
 data class DraftAnalysis(val poseFrames: List<PoseFrameResult> = emptyList()) {
