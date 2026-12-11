@@ -1,11 +1,10 @@
 package com.hoiekim.turnip.pose
 
-import android.graphics.Bitmap
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.TimeInterval
+import com.hoiekim.turnip.media.*
 import com.hoiekim.turnip.trickdetection.*
 import java.io.File
-import java.net.URI
 
 // Stubs for the processing part (docs/PORTING.md §7): only the members it uses, mirroring Turnip/Pose/*.swift.
 // Constants carry their Swift values; everything with logic is TODO("stub").
@@ -43,19 +42,31 @@ data class PoseTrack(val id: Int, val frames: List<PoseFrameResult>)
 /** Turnip/Pose/PoseKeypoint.swift */
 data class PoseFrameResult(val frameIndex: Int, val timestamp: TimeInterval, val keypoints: List<PoseKeypoint>)
 
+/** Core Video's `CVPixelBuffer` (the pose port's `PixelBuffer.kt`). */
+class PixelBuffer private constructor() {
+    companion object {
+        fun create(width: Int, height: Int, pixelFormat: PixelFormat = PixelFormat.bgra32): PixelBuffer = TODO("stub")
+    }
+}
+
+/** The pose port's `PixelBuffer.kt`: `kCVPixelFormatType_32BGRA` and the other formats a frame comes in. */
+enum class PixelFormat {
+    bgra32,
+}
+
 /** Turnip/Pose/VideoFrameSampler.swift */
 data class SampledFrame(
     val frameIndex: Int,
     val timestamp: TimeInterval,
-    val pixelBuffer: Bitmap,
+    val pixelBuffer: PixelBuffer,
     val renderSize: CGSize,
 )
 
 /** Turnip/Pose/VideoFrameSampler.swift */
 data class VideoFrameSampler(val sampleRate: Int = targetSamplesPerSecond) {
-    suspend fun sampleFrames(asset: URI, handler: suspend (SampledFrame) -> Unit): Unit = TODO("stub")
+    suspend fun sampleFrames(asset: AVURLAsset, handler: suspend (SampledFrame) -> Unit): Unit = TODO("stub")
 
-    suspend fun sampleFrames(asset: URI, times: List<TimeInterval>, handler: suspend (SampledFrame) -> Unit): Unit =
+    suspend fun sampleFrames(asset: AVURLAsset, times: List<TimeInterval>, handler: suspend (SampledFrame) -> Unit): Unit =
         TODO("stub")
 
     companion object {
@@ -68,7 +79,7 @@ data class VideoFrameSampler(val sampleRate: Int = targetSamplesPerSecond) {
 
 /** Turnip/Pose/MoveNetMultiPoseModel.swift */
 class MoveNetMultiPoseModel private constructor() {
-    suspend fun runInference(pixelBuffer: Bitmap): List<DetectedPerson> = TODO("stub")
+    suspend fun runInference(pixelBuffer: PixelBuffer): List<DetectedPerson> = TODO("stub")
 
     companion object {
         const val inputLongSide: Int = 384

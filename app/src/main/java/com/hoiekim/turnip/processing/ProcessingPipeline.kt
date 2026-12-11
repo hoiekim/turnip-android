@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
@@ -123,7 +122,7 @@ data class DetectedClips(
 data class ProcessingResult(
     val detection: DetectedClips,
     /** The analyzed asset, for thumbnail loading downstream. */
-    val asset: URI,
+    val asset: AVURLAsset,
     /**
      * `true` when the user went straight to the clip list from Processing's idle state without running the pipeline
      * ([ProcessingViewModel.skipAnalysis]). The detection is then empty by construction, not by finding nothing, so
@@ -137,21 +136,21 @@ data class ProcessingResult(
 
 /** The seam between the pipeline and frame decoding, so tests can feed canned frames without a video file. */
 interface FrameSampling {
-    suspend fun sampleFrames(asset: URI, handler: suspend (SampledFrame) -> Unit)
+    suspend fun sampleFrames(asset: AVURLAsset, handler: suspend (SampledFrame) -> Unit)
 
     /** One frame per wanted time — the first at or after it — rather than a whole-take sweep. */
-    suspend fun sampleFrames(asset: URI, times: List<TimeInterval>, handler: suspend (SampledFrame) -> Unit)
+    suspend fun sampleFrames(asset: AVURLAsset, times: List<TimeInterval>, handler: suspend (SampledFrame) -> Unit)
 }
 
 /** [VideoFrameSampler] as the pipeline's [FrameSampling] (Swift conforms it retroactively; Kotlin wraps it). */
 fun VideoFrameSampler.asFrameSampling(): FrameSampling {
     val sampler = this
     return object : FrameSampling {
-        override suspend fun sampleFrames(asset: URI, handler: suspend (SampledFrame) -> Unit) =
+        override suspend fun sampleFrames(asset: AVURLAsset, handler: suspend (SampledFrame) -> Unit) =
             sampler.sampleFrames(asset, handler)
 
         override suspend fun sampleFrames(
-            asset: URI,
+            asset: AVURLAsset,
             times: List<TimeInterval>,
             handler: suspend (SampledFrame) -> Unit,
         ) = sampler.sampleFrames(asset, times, handler)
@@ -446,7 +445,7 @@ class ProcessingPipeline(
     }
 
     /** The file's own frame spacing, from the track's declared rate; 0 when it declares none. */
-    private suspend fun frameDuration(asset: URI): TimeInterval {
+    private suspend fun frameDuration(asset: AVURLAsset): TimeInterval {
         val track = try {
             assetLoader.loadVideoTrack(asset)
         } catch (e: CancellationException) {
@@ -649,7 +648,8 @@ class ProcessingPipeline(
         frames: List<PoseFrameResult>,
         renderedPixelSize: CGSize,
         duration: TimeInterval? = null,
-    ): List<ProcessedClip> = buildClips(windows.map { Candidate(window = it) }, null, frames, renderedPixelSize, duration)
+    ): List<ProcessedClip> =
+        buildClips(windows.map { Candidate(window = it) }, null, frames, renderedPixelSize, duration)
 
     /**
      * A window proposed for a clip, before it is clamped and cropped: how sure its proposer is
@@ -698,7 +698,9 @@ class ProcessingPipeline(
         /** Loads the bundled MoveNet MultiPose model once, then answers each frame with everyone it found. */
         private val defaultInference: InferenceFactory = {
             val model = MoveNetMultiPoseModel.load()
-            val infer: suspend (SampledFrame) -> List<DetectedPerson> = { frame -> model.runInference(frame.pixelBuffer) }
+            val infer: suspend (SampledFrame) -> List<DetectedPerson> = { frame ->
+                model.runInference(frame.pixelBuffer)
+            }
             infer
         }
 

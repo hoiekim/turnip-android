@@ -1,22 +1,43 @@
 package com.hoiekim.turnip.media
 
+import android.media.MediaMetadataRetriever
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGSize
+import com.hoiekim.turnip.foundation.CMTime
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.processing.*
+import java.io.File
 import java.net.URI
 
 // Stubs for the processing part (docs/PORTING.md §7): only the members it uses, mirroring Turnip/Media/*.swift.
 // Everything with logic is TODO("stub").
 
 /**
- * Turnip/Media/SelectedVideo.swift. `asset` (an `AVURLAsset` on iOS) is the readable video as a `java.net.URI`: a
- * `content://` URI for a gallery video, a `file://` URI for a draft's take — constructible in plain JVM tests, which
- * `android.net.Uri` is not, and turned into a `Uri` at the platform boundary.
+ * `AVURLAsset`'s counterpart (the media port's `AVURLAsset.kt`): a readable video at a `content://` or `file:` URI.
  */
+data class AVURLAsset(val url: URI) {
+    constructor(file: File) : this(file.toURI())
+
+    suspend fun loadDuration(): CMTime = TODO("stub")
+
+    suspend fun loadVideoTrack(): AVAssetTrack? = TODO("stub")
+
+    fun makeMetadataRetriever(): MediaMetadataRetriever = TODO("stub")
+}
+
+/** `AVAssetTrack`'s counterpart (the media port's `AVURLAsset.kt`). */
+class AVAssetTrack private constructor() {
+    val naturalSize: CGSize get() = TODO("stub")
+    val preferredTransform: CGAffineTransform get() = TODO("stub")
+    val duration: CMTime get() = TODO("stub")
+
+    suspend fun loadNominalFrameRate(): Float = TODO("stub")
+}
+
+/** Turnip/Media/SelectedVideo.swift */
 data class SelectedVideo(
     val assetIdentifier: String,
-    val asset: URI,
+    val asset: AVURLAsset,
     val duration: TimeInterval,
     val partialPose: PartialPoseFrames? = null,
 )

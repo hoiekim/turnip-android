@@ -3,20 +3,19 @@ package com.hoiekim.turnip.processing
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import com.hoiekim.turnip.foundation.AppDirectories
-import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.foundation.TurnipJson
 import com.hoiekim.turnip.foundation.TurnipLog
 import com.hoiekim.turnip.foundation.sha256Hex
 import com.hoiekim.turnip.livepose.*
+import com.hoiekim.turnip.media.*
 import com.hoiekim.turnip.pose.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.IOException
-import java.net.URI
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.max
@@ -79,14 +78,12 @@ data class VideoPoseArchive(
              * for it or reused. Decodes the three frames with `MediaMetadataRetriever`, scaled down to at most
              * 64 × 64 and upright, as iOS's `AVAssetImageGenerator` does.
              */
-            suspend fun of(asset: URI): Fingerprint? = withContext(Dispatchers.IO) {
+            suspend fun of(asset: AVURLAsset): Fingerprint? = withContext(Dispatchers.IO) {
                 try {
-                    val context = AppEnvironment.appContext
-                    val duration = MediaVideoAssetLoader.durationMicroseconds(context, asset)?.let { it / 1e6 }
-                    if (duration == null || !duration.isFinite() || duration <= 0) return@withContext null
-                    val retriever = MediaMetadataRetriever()
+                    val duration = asset.loadDuration().seconds
+                    if (!duration.isFinite() || duration <= 0) return@withContext null
+                    val retriever = asset.makeMetadataRetriever()
                     try {
-                        retriever.setDataSource(context, MediaVideoAssetLoader.uri(asset))
                         val hashes = mutableListOf<ULong>()
                         for (fraction in listOf(0.25, 0.5, 0.75)) {
                             val time = (duration * fraction * 1e6).roundToLong()

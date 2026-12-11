@@ -84,7 +84,11 @@ object PoseBackfill {
      * the file's own (29.97 or 25 fps sampled at 10 a second) lands one there, and a take scored whole would never
      * read as whole. A [frameDuration] of 0, unknown, drops nothing.
      */
-    fun sampleable(wanted: List<TimeInterval>, duration: TimeInterval, frameDuration: TimeInterval): List<TimeInterval> {
+    fun sampleable(
+        wanted: List<TimeInterval>,
+        duration: TimeInterval,
+        frameDuration: TimeInterval,
+    ): List<TimeInterval> {
         if (frameDuration <= 0) return wanted
         val lastFrameStart = duration - frameDuration
         return wanted.filter { it <= lastFrameStart + VideoFrameSampler.wantedTimeTolerance }
@@ -148,7 +152,11 @@ object PoseBackfill {
      * `start`, `start + step`, … for as long as [condition] holds. Multiplied out from `start` rather than
      * accumulated, so a long gap does not drift off the grid.
      */
-    private fun grid(start: TimeInterval, step: TimeInterval, condition: (TimeInterval) -> Boolean): List<TimeInterval> {
+    private fun grid(
+        start: TimeInterval,
+        step: TimeInterval,
+        condition: (TimeInterval) -> Boolean,
+    ): List<TimeInterval> {
         val times = mutableListOf<TimeInterval>()
         var index = 0.0
         while (condition(start + index * step)) {

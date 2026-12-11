@@ -4,6 +4,7 @@ import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.pose.*
 import com.hoiekim.turnip.processing.*
+import kotlinx.serialization.Serializable
 
 // Stubs for the processing part (docs/PORTING.md §7): only the members it uses, mirroring
 // Turnip/TrickDetection/*.swift. Everything with logic is TODO("stub").
@@ -50,10 +51,10 @@ class PersonTracker {
 }
 
 // Test helpers the detection evaluation uses (TurnipTests/TrickDetectionScore.swift). They port beside the trick
-// detection tests; stubbed here until then. The evaluation decodes `labels.json` tricks with LabelledTrick's own
-// serializer, looked up at run time.
+// detection tests; stubbed here until then.
 
-/** TurnipTests/TrickDetectionScore.swift */
+/** TurnipTests/TrickDetectionScore.swift. Serializable, as the Swift one is `Decodable`: `labels.json` holds them. */
+@Serializable
 class LabelledTrick private constructor()
 
 /** TurnipTests/TrickDetectionScore.swift */
