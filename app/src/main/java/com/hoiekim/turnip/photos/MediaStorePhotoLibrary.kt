@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
+import androidx.core.net.toUri
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.KeyValueStore
 import com.hoiekim.turnip.foundation.TurnipLog
@@ -234,7 +235,7 @@ class MediaStorePhotoLibrary(
     override suspend fun deleteAssets(assets: List<MediaAsset>) {
         if (assets.isEmpty()) return
         val presenter = presenter ?: throw PhotoLibraryError(PhotoLibraryError.Code.accessUserDenied)
-        val uris = assets.map { Uri.parse(it.contentUri) }
+        val uris = assets.map { it.contentUri.toUri() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // One system confirmation for every video, as PhotoKit asks once per change; it deletes them itself.
             val request = MediaStore.createDeleteRequest(resolver, uris)

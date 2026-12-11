@@ -684,10 +684,17 @@ internal fun strideThrough(from: Double, through: Double, by: Double): List<Doub
     val result = mutableListOf<Double>()
     var index = 0L
     while (true) {
-        val value = if (index == 0L) from else Math.fma(index.toDouble(), by, from)
+        val value = if (index == 0L) from else fusedMultiplyAdd(index.toDouble(), by, from)
         if (if (by > 0) value > through else value < through) break
         result.add(value)
         index++
     }
     return result
 }
+
+/**
+ * `a * b + c` rounded once, as Swift's `addingProduct` (and so its float `stride`) computes it. `Math.fma` needs
+ * API 33; the exact decimal sum rounds the same way on every API level.
+ */
+internal fun fusedMultiplyAdd(a: Double, b: Double, c: Double): Double =
+    java.math.BigDecimal(a).multiply(java.math.BigDecimal(b)).add(java.math.BigDecimal(c)).toDouble()

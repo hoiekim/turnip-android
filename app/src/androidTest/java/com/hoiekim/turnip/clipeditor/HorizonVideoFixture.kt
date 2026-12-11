@@ -9,6 +9,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.foundation.CGRect
+import com.hoiekim.turnip.foundation.TimeInterval
+import com.hoiekim.turnip.pose.TestRollTrackWriter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -56,8 +58,8 @@ object HorizonVideoFixture {
      * that it shows at `tilt` once the track is uprighted through it — a portrait recording stored on its side, the way
      * phones store them.
      *
-     * The Swift fixture's `rollSamples`, which adds a `RollTrack` metadata track, is the media domain's to add with
-     * `RollTrack`'s writer; nothing here uses it.
+     * `rollSamples`, when given, become a [com.hoiekim.turnip.media.RollTrack] metadata track, one sample per
+     * (time, tilt), like the one the in-app camera writes.
      */
     suspend fun write(
         tilt: Double,
@@ -65,6 +67,7 @@ object HorizonVideoFixture {
         height: Int,
         transform: CGAffineTransform = CGAffineTransform.identity,
         fps: Int = 30,
+        rollSamples: List<Pair<TimeInterval, Double>>? = null,
     ): File = withContext(Dispatchers.IO) {
         val directory = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val file = File.createTempFile("HorizonVideoFixture-", ".mp4", directory)
@@ -75,7 +78,14 @@ object HorizonVideoFixture {
         val displayedWidth = abs(displayed.width).roundToInt()
         val displayedHeight = abs(displayed.height).roundToInt()
         val rotation = ((Math.toDegrees(atan2(transform.b, transform.a)) / 90).roundToInt() * 90 + 360) % 360
-        writeMovie(file, width = width, height = height, fps = fps, rotationDegrees = rotation) { x, y ->
+        writeMovie(
+            file,
+            width = width,
+            height = height,
+            fps = fps,
+            rotationDegrees = rotation,
+            rollSamples = rollSamples,
+        ) { x, y ->
             val shown = CGPoint(x.toDouble() + 0.5, y.toDouble() + 0.5).applying(toDisplayed)
             pixel(
                 x = shown.x.toInt(),
@@ -98,6 +108,7 @@ object HorizonVideoFixture {
         height: Int,
         fps: Int,
         rotationDegrees: Int,
+        rollSamples: List<Pair<TimeInterval, Double>>?,
         pixel: (Int, Int) -> IntArray,
     ) {
         val yuv = yuvFrame(width, height, pixel)
@@ -115,6 +126,7 @@ object HorizonVideoFixture {
             muxer.setOrientationHint(rotationDegrees)
             val info = MediaCodec.BufferInfo()
             var track = -1
+            var rollTrack: TestRollTrackWriter? = null
             var frameIndex = 0
             var inputDone = false
             var outputDone = false
@@ -136,6 +148,7 @@ object HorizonVideoFixture {
                 val output = codec.dequeueOutputBuffer(info, 10_000)
                 if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     track = muxer.addTrack(codec.outputFormat)
+                    if (rollSamples != null) rollTrack = TestRollTrackWriter.add(muxer)
                     muxer.start()
                 } else if (output >= 0) {
                     val buffer = checkNotNull(codec.getOutputBuffer(output))
@@ -149,6 +162,7 @@ object HorizonVideoFixture {
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
                 }
             }
+            if (rollSamples != null) checkNotNull(rollTrack).append(rollSamples, muxer)
             codec.stop()
             muxer.stop()
         } finally {

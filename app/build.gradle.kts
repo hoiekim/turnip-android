@@ -180,8 +180,9 @@ android {
     }
 
     sourceSets {
-        // Parallel porting: declarations a part needs from a domain not yet ported (docs/PORTING.md §7).
-        getByName("main").kotlin.directories.add("src/stubs/java")
+        // Fixtures both the JVM tests and the device tests use (the Swift test target shares them by being one target).
+        getByName("test").kotlin.directories.add("src/sharedTest/java")
+        getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
     }
 
     packaging {
@@ -206,6 +207,8 @@ kotlin {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // Credential Manager pulls in fragment 1.2.5 at compile time; the activity result API needs 1.3 or later.
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)
     implementation(platform(libs.androidx.compose.bom))

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.core.content.edit
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.TurnipLog
 import java.security.GeneralSecurityException
@@ -168,11 +169,11 @@ class KeychainSecretStore(val service: String = "com.hoiekim.turnip.farm") : Sec
         }
         // Written through to disk before returning, as `SecItemAdd` is: a source key minted just before its
         // source is registered must survive the app being killed right after.
-        prefs.edit().putString(name, sealed).commit()
+        prefs.edit(commit = true) { putString(name, sealed) }
     }
 
     override fun removeValue(name: String) {
-        prefs.edit().remove(name).commit()
+        prefs.edit(commit = true) { remove(name) }
     }
 
     override fun names(prefix: String): List<String> = prefs.all.keys.filter { it.startsWith(prefix) }

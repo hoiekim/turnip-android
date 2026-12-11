@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.net.Uri
+import androidx.core.net.toUri
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGSize
@@ -104,7 +104,7 @@ class MediaClipAssetReader(private val context: () -> Context = { AppEnvironment
         return try {
             when (asset.scheme) {
                 "file", null -> extractor.setDataSource(asset.path)
-                else -> extractor.setDataSource(context(), Uri.parse(asset.toString()), null)
+                else -> extractor.setDataSource(context(), asset.toString().toUri(), null)
             }
             (0 until extractor.trackCount).asSequence()
                 .map { extractor.getTrackFormat(it) }
@@ -160,7 +160,7 @@ class MediaClipAssetReader(private val context: () -> Context = { AppEnvironment
             return try {
                 when (asset.scheme) {
                     "file", null -> retriever.setDataSource(asset.path)
-                    else -> retriever.setDataSource(context(), Uri.parse(asset.toString()))
+                    else -> retriever.setDataSource(context(), asset.toString().toUri())
                 }
                 read(retriever)
             } catch (_: Exception) {

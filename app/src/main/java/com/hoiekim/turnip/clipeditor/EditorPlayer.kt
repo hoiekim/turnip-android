@@ -1,11 +1,11 @@
 package com.hoiekim.turnip.clipeditor
 
+import androidx.core.net.toUri
 import com.hoiekim.turnip.media.AVURLAsset
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -280,7 +280,7 @@ object DeviceEditorMedia : EditorMedia {
 
 /** Opens the video at `asset`: a `content://` or `file://` URI, or a plain file path. */
 internal fun MediaExtractor.setAssetSource(asset: String) {
-    val uri = Uri.parse(asset)
+    val uri = asset.toUri()
     when (uri.scheme) {
         null, "" -> setDataSource(asset)
         "file" -> setDataSource(uri.path ?: asset)
@@ -290,7 +290,7 @@ internal fun MediaExtractor.setAssetSource(asset: String) {
 
 /** Opens the video at `asset`: a `content://` or `file://` URI, or a plain file path. */
 internal fun MediaMetadataRetriever.setAssetSource(asset: String) {
-    val uri = Uri.parse(asset)
+    val uri = asset.toUri()
     when (uri.scheme) {
         null, "" -> setDataSource(asset)
         "file" -> setDataSource(uri.path ?: asset)

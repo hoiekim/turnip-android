@@ -138,7 +138,7 @@ class PersonalLayerTests {
         runBlocking(main) {
             for (layer in layers) {
                 layer.settle()
-                layer.close()
+                layer.closeAndJoin()
             }
         }
         layers.clear()

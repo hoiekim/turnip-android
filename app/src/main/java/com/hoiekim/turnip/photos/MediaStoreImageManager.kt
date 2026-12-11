@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
+import androidx.core.net.toUri
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.CGSize
 import kotlinx.coroutines.CancellationException
@@ -87,7 +88,7 @@ class MediaStoreImageManager(context: () -> Context = { AppEnvironment.appContex
         resultHandler: (RequestedVideo?, ImageRequestInfo?) -> Unit,
     ): Int = launchRequest {
         val outcome = runCatching {
-            resolver.openFileDescriptor(Uri.parse(asset.contentUri), "r")?.close()
+            resolver.openFileDescriptor(asset.contentUri.toUri(), "r")?.close()
                 ?: throw FileNotFoundException(asset.contentUri)
         }
         // A cancelled request isn't called back, which the resolver allows for.
@@ -104,7 +105,7 @@ class MediaStoreImageManager(context: () -> Context = { AppEnvironment.appContex
         exportPreset: String,
         resultHandler: (ExportSession?, ImageRequestInfo?) -> Unit,
     ): Int = launchRequest {
-        resultHandler(ContentCopyExportSession(resolver, Uri.parse(asset.contentUri)), null)
+        resultHandler(ContentCopyExportSession(resolver, asset.contentUri.toUri()), null)
     }
 
     // MARK: - Thumbnails
@@ -225,7 +226,7 @@ class MediaStoreImageManager(context: () -> Context = { AppEnvironment.appContex
 
     private suspend fun decode(asset: MediaAsset, key: ThumbnailKey): Bitmap {
         currentCoroutineContext().ensureActive()
-        return resolver.loadThumbnail(Uri.parse(asset.contentUri), Size(key.width, key.height), null)
+        return resolver.loadThumbnail(asset.contentUri.toUri(), Size(key.width, key.height), null)
     }
 
     private fun cacheOrCreate(): LruCache<ThumbnailKey, Bitmap> = cache ?: run {

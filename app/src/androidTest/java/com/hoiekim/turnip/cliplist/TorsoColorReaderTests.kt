@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.pose.LabColor
+import com.hoiekim.turnip.pose.PixelBuffer
+import com.hoiekim.turnip.pose.copying
 import com.hoiekim.turnip.pose.TorsoColorReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,7 +24,7 @@ class TorsoColorReaderTests {
         val image = Bitmap.createBitmap(pixels, 4, 4, Bitmap.Config.ARGB_8888)
 
         val colors = TorsoColorReader.colors(
-            image,
+            PixelBuffer.copying(image),
             listOf(CGPoint(0.5, 0.1), CGPoint(0.5, 0.9), CGPoint(1.2, 0.5)),
         )
 

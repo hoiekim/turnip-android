@@ -257,19 +257,15 @@ class TrickModelTests {
 
     @Test
     fun aTenHertzGridPassesThrough() {
-        awaitingPortOf("contribution") {
-            val slots = listOf(slot(0.1f), null, slot(0.3f))
-            assertEquals(slots, ContributionPose(sampleRate = 10f, slots = slots).canonicalSlots)
-        }
+        val slots = listOf(slot(0.1f), null, slot(0.3f))
+        assertEquals(slots, ContributionPose(sampleRate = 10f, slots = slots).canonicalSlots)
     }
 
     /** 20 Hz down to 10: every canonical time lands on a grid slot, which is copied as it is. */
     @Test
     fun downsamplingCopiesTheSlotsTheCanonicalTimesLandOn() {
-        awaitingPortOf("contribution") {
-            val pose = ContributionPose(sampleRate = 20f, slots = listOf(slot(0f), slot(1f), null, slot(3f), slot(4f)))
-            assertEquals(listOf(slot(0f), null, slot(4f)), pose.canonicalSlots)
-        }
+        val pose = ContributionPose(sampleRate = 20f, slots = listOf(slot(0f), slot(1f), null, slot(3f), slot(4f)))
+        assertEquals(listOf(slot(0f), null, slot(4f)), pose.canonicalSlots)
     }
 
     /**
@@ -277,18 +273,16 @@ class TrickModelTests {
      */
     @Test
     fun upsamplingInterpolatesAndGapsBreakIt() {
-        awaitingPortOf("contribution") {
-            val pose = ContributionPose(sampleRate = 4f, slots = listOf(slot(0f), slot(1f), slot(2f)))
-            val canonical = pose.canonicalSlots
-            assertEquals(6, canonical.size)
-            val firsts = canonical.map { assertNotNull(it); it!!.first() }
-            for ((value, expected) in firsts.zip(listOf(0f, 0.4f, 0.8f, 1.2f, 1.6f, 2f))) {
-                assertEquals(expected, value, 1e-6f)
-            }
-
-            val gapped = ContributionPose(sampleRate = 4f, slots = listOf(slot(0f), null, slot(2f))).canonicalSlots
-            assertEquals(listOf(false, true, true, true, true, false), gapped.map { it == null })
+        val pose = ContributionPose(sampleRate = 4f, slots = listOf(slot(0f), slot(1f), slot(2f)))
+        val canonical = pose.canonicalSlots
+        assertEquals(6, canonical.size)
+        val firsts = canonical.map { assertNotNull(it); it!!.first() }
+        for ((value, expected) in firsts.zip(listOf(0f, 0.4f, 0.8f, 1.2f, 1.6f, 2f))) {
+            assertEquals(expected, value, 1e-6f)
         }
+
+        val gapped = ContributionPose(sampleRate = 4f, slots = listOf(slot(0f), null, slot(2f))).canonicalSlots
+        assertEquals(listOf(false, true, true, true, true, false), gapped.map { it == null })
     }
 
     /** Each row is the slot's 51 values and a 0, or 51 zeros and the gap indicator's 1. */
@@ -302,25 +296,23 @@ class TrickModelTests {
     /** A frame with no keypoint over the pose model's confidence floor is a gap, as contribution encodes it. */
     @Test
     fun aFrameWithNoConfidentKeypointIsAGap() {
-        awaitingPortOf("contribution, pose") {
-            fun frame(index: Int, confidence: Float) = PoseFrameResult(
-                frameIndex = index, timestamp = index / 10.0,
-                keypoints = PoseKeypoint.names.map {
-                    PoseKeypoint(name = it, y = 0.25f, x = 0.75f, confidence = confidence)
-                },
-            )
-            val input = TrickModelInput.frames(
-                listOf(frame(0, confidence = 0.9f), frame(1, confidence = 0.1f), frame(2, confidence = 0.9f)),
-                duration = null,
-            )
-            assertNotNull(input)
-            input!!
-            assertEquals(3, input.frameCount)
-            assertEquals(listOf(0.75f, 0.25f, 0.9f), input.values.subList(0, 3))
-            assertEquals(0f, input.values[51], 0f)
-            assertEquals(1f, input.values[52 + 51], 0f)
-            assertEquals(slot(0f), input.values.subList(52, 52 + 51))
-        }
+        fun frame(index: Int, confidence: Float) = PoseFrameResult(
+            frameIndex = index, timestamp = index / 10.0,
+            keypoints = PoseKeypoint.names.map {
+                PoseKeypoint(name = it, y = 0.25f, x = 0.75f, confidence = confidence)
+            },
+        )
+        val input = TrickModelInput.frames(
+            listOf(frame(0, confidence = 0.9f), frame(1, confidence = 0.1f), frame(2, confidence = 0.9f)),
+            duration = null,
+        )
+        assertNotNull(input)
+        input!!
+        assertEquals(3, input.frameCount)
+        assertEquals(listOf(0.75f, 0.25f, 0.9f), input.values.subList(0, 3))
+        assertEquals(0f, input.values[51], 0f)
+        assertEquals(1f, input.values[52 + 51], 0f)
+        assertEquals(slot(0f), input.values.subList(52, 52 + 51))
     }
 }
 

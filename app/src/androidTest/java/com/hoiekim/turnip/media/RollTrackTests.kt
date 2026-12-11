@@ -3,14 +3,12 @@ package com.hoiekim.turnip.media
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.hoiekim.turnip.clipeditor.ClipLeveler
 import com.hoiekim.turnip.clipeditor.HorizonVideoFixture
-import com.hoiekim.turnip.pose.PendingStubRule
 import com.hoiekim.turnip.pose.TestVideoWriter
 import com.hoiekim.turnip.trickdetection.TrickWindow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.PI
@@ -20,10 +18,6 @@ import kotlin.math.PI
  */
 @RunWith(AndroidJUnit4::class)
 class RollTrackTests {
-    /** `HorizonVideoFixture` and `ClipLeveler` are the clipeditor part's; the leveler cases wait for them. */
-    @get:Rule
-    val pendingStubs = PendingStubRule()
-
     // The track in a file
 
     /**
@@ -101,7 +95,7 @@ class RollTrackTests {
         )
         try {
             val rotation = ClipLeveler.levelingRotation(
-                AVURLAsset(url = file),
+                file.path,
                 window = TrickWindow(startTime = 0.0, endTime = 1.0),
             )
 
@@ -117,7 +111,7 @@ class RollTrackTests {
         val file = HorizonVideoFixture.write(tilt = HorizonVideoFixture.tilt, width = 320, height = 180)
         try {
             val rotation = ClipLeveler.levelingRotation(
-                AVURLAsset(url = file),
+                file.path,
                 window = TrickWindow(startTime = 0.0, endTime = 1.0),
             )
 

@@ -7,6 +7,7 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.Size
@@ -800,7 +801,7 @@ internal data class SourceTracks(
          * through `MediaMetadataRetriever` where the format leaves it out. Blocking: call off the main thread.
          */
         fun load(context: Context, asset: String): SourceTracks {
-            val uri = Uri.parse(asset)
+            val uri = asset.toUri()
             val extractor = MediaExtractor()
             try {
                 extractor.setDataSource(context, uri, null)

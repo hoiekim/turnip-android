@@ -33,8 +33,7 @@ import kotlin.math.abs
  * outputs over two smoke samples as numpy computes them in training (`app/src/test/make_trick_model_reference.py` says
  * how both were made). On Android the model runs on [MLProgram], so these run on the JVM.
  *
- * The proposal tests go through the processing pipeline, the pose types and the personal keep layer, which other parts
- * of the port own: until those are merged they meet stubs and are skipped ([awaitingPortOf]).
+ * The proposal tests go through the processing pipeline, the pose types and the personal keep layer.
  */
 class TrickModelLoadingTests {
     @Serializable
@@ -317,29 +316,27 @@ class TrickModelLoadingTests {
     fun theModelsProposalsBecomeTheClips() = runTest {
         val model = smokeModel()
         val reference = reference()
-        awaitingPortOf("processing, pose, personalization") {
-            val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
+        val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
 
-            val detection = pipeline.detect(
-                frames(reference), PersonMode.one, renderedPixelSize, 6.4,
-                TrickProposer(model = model, keepLayer = null),
-            )
+        val detection = pipeline.detect(
+            frames(reference), PersonMode.one, renderedPixelSize, 6.4,
+            TrickProposer(model = model, keepLayer = null),
+        )
 
-            assertEquals(windows(reference), detection.clips.map { it.window })
-            assertEquals(
-                reference.segments.map {
-                    ModelProposal(
-                        modelVersion = "trick-v0.0-smoke", suggestedNames = listOf(it.name),
-                        suggestionsWithheld = false,
-                    )
-                },
-                detection.clips.map { it.proposal },
-            )
-            assertEquals(1, detection.windowEmbeddings.size)
-            assertNull(detection.windowEmbeddings.firstOrNull()?.personID)
-            assertEquals(reference.windowEmbeddings.size, detection.windowEmbeddings.firstOrNull()?.rows?.size)
-            assertEquals("trick-v0.0-smoke", detection.windowEmbeddings.firstOrNull()?.modelVersion)
-        }
+        assertEquals(windows(reference), detection.clips.map { it.window })
+        assertEquals(
+            reference.segments.map {
+                ModelProposal(
+                    modelVersion = "trick-v0.0-smoke", suggestedNames = listOf(it.name),
+                    suggestionsWithheld = false,
+                )
+            },
+            detection.clips.map { it.proposal },
+        )
+        assertEquals(1, detection.windowEmbeddings.size)
+        assertNull(detection.windowEmbeddings.firstOrNull()?.personID)
+        assertEquals(reference.windowEmbeddings.size, detection.windowEmbeddings.firstOrNull()?.rows?.size)
+        assertEquals("trick-v0.0-smoke", detection.windowEmbeddings.firstOrNull()?.modelVersion)
     }
 
     /**
@@ -350,56 +347,52 @@ class TrickModelLoadingTests {
     fun followingEveryoneTheModelRunsOverEachPersonsPose() = runTest {
         val model = smokeModel()
         val reference = reference()
-        awaitingPortOf("processing, pose, personalization") {
-            val bystanderKeypoints = PoseKeypoint.names.mapIndexed { joint, name ->
-                PoseKeypoint(name = name, y = 0.3f + joint.toFloat() * 0.03f, x = 0.9f, confidence = 0.9f)
-            }
-            val bystander = DetectedPerson(
-                score = 0.95f, box = NormalizedRect(minX = 0.85f, maxX = 0.95f, minY = 0.3f, maxY = 0.9f),
-                keypoints = bystanderKeypoints,
-            )
-            val frames = frames(reference).map { frame ->
-                val athlete = DetectedPerson(
-                    score = 0.9f, box = NormalizedRect(minX = 0.2f, maxX = 0.7f, minY = 0f, maxY = 1f),
-                    keypoints = frame.primary.keypoints,
-                )
-                MultiPoseFrame(
-                    frameIndex = frame.frameIndex, timestamp = frame.timestamp, people = listOf(athlete, bystander),
-                )
-            }
-            val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
-
-            val detection = pipeline.detect(
-                frames, PersonMode.everyone, renderedPixelSize, 6.4, TrickProposer(model = model, keepLayer = null),
-            )
-
-            val athlete = detection.people.firstOrNull { track ->
-                track.frames.any { frame -> frame.keypoints.any { abs(it.x - 0.9f) > 0.01f } }
-            }
-            assertNotNull(athlete)
-            assertEquals(windows(reference), detection.clips.filter { it.personID == athlete!!.id }.map { it.window })
-            val kept = detection.people.map { it.id }.toSet()
-            assertTrue(detection.clips.all { clip -> clip.personID?.let { it in kept } == true })
-            assertEquals(detection.people.map { it.id }, detection.windowEmbeddings.map { it.personID })
+        val bystanderKeypoints = PoseKeypoint.names.mapIndexed { joint, name ->
+            PoseKeypoint(name = name, y = 0.3f + joint.toFloat() * 0.03f, x = 0.9f, confidence = 0.9f)
         }
+        val bystander = DetectedPerson(
+            score = 0.95f, box = NormalizedRect(minX = 0.85f, maxX = 0.95f, minY = 0.3f, maxY = 0.9f),
+            keypoints = bystanderKeypoints,
+        )
+        val frames = frames(reference).map { frame ->
+            val athlete = DetectedPerson(
+                score = 0.9f, box = NormalizedRect(minX = 0.2f, maxX = 0.7f, minY = 0f, maxY = 1f),
+                keypoints = frame.primary.keypoints,
+            )
+            MultiPoseFrame(
+                frameIndex = frame.frameIndex, timestamp = frame.timestamp, people = listOf(athlete, bystander),
+            )
+        }
+        val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
+
+        val detection = pipeline.detect(
+            frames, PersonMode.everyone, renderedPixelSize, 6.4, TrickProposer(model = model, keepLayer = null),
+        )
+
+        val athlete = detection.people.firstOrNull { track ->
+            track.frames.any { frame -> frame.keypoints.any { abs(it.x - 0.9f) > 0.01f } }
+        }
+        assertNotNull(athlete)
+        assertEquals(windows(reference), detection.clips.filter { it.personID == athlete!!.id }.map { it.window })
+        val kept = detection.people.map { it.id }.toSet()
+        assertTrue(detection.clips.all { clip -> clip.personID?.let { it in kept } == true })
+        assertEquals(detection.people.map { it.id }, detection.windowEmbeddings.map { it.personID })
     }
 
     @Test
     fun blindClipsKeepTheirWindowsWithoutNames() = runTest {
         val model = smokeModel()
         val reference = reference()
-        awaitingPortOf("processing, pose, personalization") {
-            val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 1.0))
+        val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 1.0))
 
-            val detection = pipeline.detect(
-                frames(reference), PersonMode.one, renderedPixelSize, null,
-                TrickProposer(model = model, keepLayer = null),
-            )
+        val detection = pipeline.detect(
+            frames(reference), PersonMode.one, renderedPixelSize, null,
+            TrickProposer(model = model, keepLayer = null),
+        )
 
-            assertEquals(reference.segments.size, detection.clips.size)
-            assertTrue(detection.clips.all { it.proposal?.suggestionsWithheld == true })
-            assertTrue(detection.clips.all { it.proposal?.prefilledNames == emptyList<ClipName>() })
-        }
+        assertEquals(reference.segments.size, detection.clips.size)
+        assertTrue(detection.clips.all { it.proposal?.suggestionsWithheld == true })
+        assertTrue(detection.clips.all { it.proposal?.prefilledNames == emptyList<ClipName>() })
     }
 
     /**
@@ -435,35 +428,33 @@ class TrickModelLoadingTests {
     fun detectionHandsTheKeepLayerTheBand() = runTest {
         val model = smokeModel()
         val reference = reference()
-        awaitingPortOf("processing, pose, personalization, contribution") {
-            val frames = borderlineFrames(reference)
-            val input = TrickModelInput.frames(frames.map { it.primary }, duration = 6.4)
-            assertNotNull(input)
-            val output = model.run(input!!)
-            assertNotNull(output)
-            val borderline = output!!.segments.firstOrNull { it.trickNames == listOf("gainer") }
-            assertNotNull(borderline)
-            assertTrue("${borderline!!.score}", borderline.score in TrickProposalRules.personalBand)
-            assertTrue(borderline.score >= 0.5f)
-            val width = output.embeddings?.firstOrNull()?.size
-            assertNotNull(width)
-            val hidesTheBand = KeepLayerParameters(scale = 1.0, offset = -10.0, weights = List(width!!) { 0.0 })
-            val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
+        val frames = borderlineFrames(reference)
+        val input = TrickModelInput.frames(frames.map { it.primary }, duration = 6.4)
+        assertNotNull(input)
+        val output = model.run(input!!)
+        assertNotNull(output)
+        val borderline = output!!.segments.firstOrNull { it.trickNames == listOf("gainer") }
+        assertNotNull(borderline)
+        assertTrue("${borderline!!.score}", borderline.score in TrickProposalRules.personalBand)
+        assertTrue(borderline.score >= 0.5f)
+        val width = output.embeddings?.firstOrNull()?.size
+        assertNotNull(width)
+        val hidesTheBand = KeepLayerParameters(scale = 1.0, offset = -10.0, weights = List(width!!) { 0.0 })
+        val pipeline = ProcessingPipeline(proposalRules = TrickProposalRules(blindSampleRate = 0.0))
 
-            for (mode in listOf(PersonMode.one, PersonMode.everyone)) {
-                fun proposed(layer: PersonalKeepLayer?): List<IntRange?> = pipeline.detect(
-                    frames, mode, renderedPixelSize, 6.4, TrickProposer(model = model, keepLayer = layer),
-                ).clips.map { it.proposedFrames }
-                assertEquals("$mode", listOf(36..<48, 48..<56), proposed(null))
-                assertEquals(
-                    "$mode", listOf(36..<48),
-                    proposed(PersonalKeepLayer(modelVersion = model.version, parameters = hidesTheBand)),
-                )
-                assertEquals(
-                    "$mode", listOf(36..<48, 48..<56),
-                    proposed(PersonalKeepLayer(modelVersion = "trick-v9.9", parameters = hidesTheBand)),
-                )
-            }
+        for (mode in listOf(PersonMode.one, PersonMode.everyone)) {
+            fun proposed(layer: PersonalKeepLayer?): List<IntRange?> = pipeline.detect(
+                frames, mode, renderedPixelSize, 6.4, TrickProposer(model = model, keepLayer = layer),
+            ).clips.map { it.proposedFrames }
+            assertEquals("$mode", listOf(36..<48, 48..<56), proposed(null))
+            assertEquals(
+                "$mode", listOf(36..<48),
+                proposed(PersonalKeepLayer(modelVersion = model.version, parameters = hidesTheBand)),
+            )
+            assertEquals(
+                "$mode", listOf(36..<48, 48..<56),
+                proposed(PersonalKeepLayer(modelVersion = "trick-v9.9", parameters = hidesTheBand)),
+            )
         }
     }
 
@@ -471,11 +462,9 @@ class TrickModelLoadingTests {
     @Test
     fun withoutAModelTheHeuristicProposes() {
         val reference = reference()
-        awaitingPortOf("processing, pose") {
-            val detection = ProcessingPipeline().detect(frames(reference), PersonMode.one, renderedPixelSize)
-            assertTrue(detection.clips.all { it.proposal == null })
-            assertEquals(emptyList<WindowEmbeddings>(), detection.windowEmbeddings)
-        }
+        val detection = ProcessingPipeline().detect(frames(reference), PersonMode.one, renderedPixelSize)
+        assertTrue(detection.clips.all { it.proposal == null })
+        assertEquals(emptyList<WindowEmbeddings>(), detection.windowEmbeddings)
     }
 
     /**

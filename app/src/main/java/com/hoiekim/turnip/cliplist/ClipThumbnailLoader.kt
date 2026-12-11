@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import androidx.core.graphics.createBitmap
 import com.hoiekim.turnip.clipeditor.ClipEditorViewModel
 import com.hoiekim.turnip.clipeditor.CropAdjustment
 import com.hoiekim.turnip.clipeditor.FollowCrop
@@ -192,7 +193,7 @@ class ClipThumbnailLoader(private val reader: ClipAssetReader = MediaClipAssetRe
             val pixelHeight = maxOf(1, (transform.renderSize.height * scale).roundToInt())
 
             val bitmap = try {
-                Bitmap.createBitmap(pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888)
+                createBitmap(pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888)
             } catch (_: IllegalArgumentException) {
                 null
             } ?: return null

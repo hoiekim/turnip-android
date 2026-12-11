@@ -20,6 +20,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
@@ -145,6 +146,14 @@ class PersonalLayer(
     /** Stops watching the settings, the library and the vocabulary: what releasing the iOS layer does. */
     fun close() {
         scope.cancel()
+    }
+
+    /**
+     * [close], then waits until every subscription has ended: cancelling only asks, and a subscription still winding
+     * down would otherwise reach the main dispatcher after its owner has gone (a test tearing down `Dispatchers.Main`).
+     */
+    suspend fun closeAndJoin() {
+        scope.coroutineContext[Job]?.cancelAndJoin() ?: scope.cancel()
     }
 
     // Reading

@@ -11,6 +11,7 @@ import com.hoiekim.turnip.media.VideoTrackGeometry
 import com.hoiekim.turnip.pose.PoseFrameResult
 import com.hoiekim.turnip.pose.PoseKeypoint
 import com.hoiekim.turnip.settings.PersonMode
+import com.hoiekim.turnip.trickdetection.EvaluationManifest
 import com.hoiekim.turnip.trickdetection.LabelledTrick
 import com.hoiekim.turnip.trickdetection.TrickDetectionScore
 import com.hoiekim.turnip.trickdetection.TrickDetectionTally
@@ -111,31 +112,6 @@ class TrickDetectionEvaluationTests {
                 .displayedSize
         }
     }
-}
-
-/**
- * `labels.json`: one entry per video in the evaluation directory. Its Swift home is this file; the trick detection
- * port declares the same shape beside its JVM `EvaluationManifestTests`, which can't see this source set.
- */
-@Serializable
-data class EvaluationManifest(
-    val clips: List<Clip>,
-) {
-    @Serializable
-    data class Clip(
-        /** File name, relative to the evaluation directory. */
-        val video: String,
-        /**
-         * Totals are reported per group, so footage the detector is not built for (handheld, several people) does not
-         * blur the number for footage it is.
-         */
-        val group: String,
-        /**
-         * Labelled tricks, each `[start, end]` seconds or an object that also says who did it ([LabelledTrick]); null
-         * for a video nobody has labelled, which reports its clips without a score.
-         */
-        val tricks: List<LabelledTrick>? = null,
-    )
 }
 
 /** What one evaluation run found, printed and written to the results directory. */

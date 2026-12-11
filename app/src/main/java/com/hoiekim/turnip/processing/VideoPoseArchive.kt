@@ -2,6 +2,7 @@ package com.hoiekim.turnip.processing
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import androidx.core.graphics.scale
 import com.hoiekim.turnip.foundation.AppDirectories
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.TimeInterval
@@ -274,7 +275,7 @@ data class VideoPoseArchive(
          */
         internal fun grayImage(bitmap: Bitmap): Fingerprint.GrayImage {
             val side = 8
-            val scaled = Bitmap.createScaledBitmap(bitmap, side, side, true)
+            val scaled = bitmap.scale(side, side, filter = true)
             val argb = IntArray(side * side)
             scaled.getPixels(argb, 0, side, 0, 0, side, side)
             if (scaled !== bitmap) scaled.recycle()

@@ -14,6 +14,7 @@ import com.hoiekim.turnip.foundation.CGRect
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.CMTime
 import com.hoiekim.turnip.foundation.uuidString
+import com.hoiekim.turnip.pose.TestVideoWriter
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -33,19 +34,20 @@ import kotlin.time.Duration.Companion.minutes
 class ClipExporterTests {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /**
-     * Writes a synthetic test movie: the pose part's `TestVideoWriter.writeTestVideo(...)`, which isn't in this tree
-     * yet. Every call here goes through this one function so that wiring it to the real helper when the parts merge is
-     * a one-line change.
-     */
-    @Suppress("UNUSED_PARAMETER")
+    /** Writes a synthetic test movie through the pose tests' [TestVideoWriter]. */
     private suspend fun writeTestVideo(
         frameCount: Int,
         width: Int,
         height: Int,
         fps: Int,
         frameTimes: List<CMTime>? = null,
-    ): File = TODO("TestVideoWriter.writeTestVideo(...) from the pose part")
+    ): File = TestVideoWriter.writeTestVideo(
+        frameCount = frameCount,
+        width = width,
+        height = height,
+        fps = fps,
+        frameTimes = frameTimes,
+    )
 
     /** A file's URI as the exporter takes its source. */
     private fun assetUri(file: File): String = Uri.fromFile(file).toString()

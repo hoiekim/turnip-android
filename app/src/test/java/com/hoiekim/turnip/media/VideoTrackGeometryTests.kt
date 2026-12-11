@@ -4,19 +4,13 @@ import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGPoint
 import com.hoiekim.turnip.foundation.CGRect
 import com.hoiekim.turnip.foundation.CGSize
-import com.hoiekim.turnip.pose.PendingStubRule
 import com.hoiekim.turnip.trickdetection.NormalizedRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
 import kotlin.math.PI
 
 class VideoTrackGeometryTests {
-    /** `NormalizedRect.denormalized` is the trickdetection part's; the crop-rect cases wait for it. */
-    @get:Rule
-    val pendingStubs = PendingStubRule()
-
     /**
      * Landscape-encoded portrait video, encoded (0,0) at the displayed top-right — the discriminating case for every
      * mapping here, since identity can't tell encoded space from displayed space.

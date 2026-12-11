@@ -391,7 +391,8 @@ class CameraXCaptureSession(
         val capabilities = Recorder.getVideoCapabilities(info)
         val ranges = info.supportedFrameRateRanges.map { it.lower.toDouble()..it.upper.toDouble() }
         return capabilities.getSupportedQualities(DynamicRange.SDR).mapNotNull { quality ->
-            val size = capabilities.getResolution(quality, DynamicRange.SDR) ?: return@mapNotNull null
+            // The public lookup, which answers for SDR, the range asked for here.
+            val size = QualitySelector.getResolution(info, quality) ?: return@mapNotNull null
             CameraXFormat(quality, maxOf(size.width, size.height), minOf(size.width, size.height), ranges)
         }
     }
@@ -474,12 +475,15 @@ private class CameraXDevice(
 ) : CaptureDevice {
     private val info: CameraInfo get() = camera.cameraInfo
 
-    /** Each physical lens's intrinsic zoom ratio, relative to the default (wide) lens, widest first. */
+    /**
+     * Each physical lens's intrinsic zoom ratio, relative to the default (wide) lens, widest first. A camera that can't
+     * say reports 1, the wide lens's own ratio, so lenses that don't know collapse into the one wide lens.
+     */
     private val lensRatios: List<Double> by lazy {
         val zoom = info.zoomState.value
         info.physicalCameraInfos
             .map { it.intrinsicZoomRatio.toDouble() }
-            .filter { it > 0 && it != CameraInfo.INTRINSIC_ZOOM_RATIO_UNKNOWN.toDouble() }
+            .filter { it > 0 }
             .filter { zoom == null || (it >= zoom.minZoomRatio - EPSILON && it <= zoom.maxZoomRatio + EPSILON) }
             .distinctBy { (it * 100).roundToInt() }
             .sorted()

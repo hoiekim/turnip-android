@@ -9,7 +9,6 @@ import com.hoiekim.turnip.trickdetection.NormalizedRect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import kotlin.math.max
 
@@ -24,10 +23,6 @@ private data class Pixel(
 )
 
 class FramePreprocessorTests {
-    /** `LivePoseKeypointRotation` is the livepose part's; the corner-agreement test waits for it. */
-    @get:Rule
-    val pendingStubs = PendingStubRule()
-
     // Input size
 
     /**

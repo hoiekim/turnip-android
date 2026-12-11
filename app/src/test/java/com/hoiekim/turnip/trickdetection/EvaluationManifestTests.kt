@@ -1,37 +1,11 @@
 package com.hoiekim.turnip.trickdetection
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
-
-/**
- * The detection evaluation's `labels.json`. Its Swift home is `TrickDetectionEvaluationTests.swift`, a device test
- * another part ports; it is declared here, beside the one JVM test that reads it, so that test compiles on its own.
- */
-@Serializable
-data class EvaluationManifest(
-    val clips: List<Clip>,
-) {
-    @Serializable
-    data class Clip(
-        /** File name, relative to the evaluation directory. */
-        val video: String,
-        /**
-         * Totals are reported per group, so footage the detector is not built for (handheld, several people) does not
-         * blur the number for footage it is.
-         */
-        val group: String,
-        /**
-         * Labelled tricks, each `[start, end]` seconds or an object that also says who did it ([LabelledTrick]); null
-         * for a video nobody has labelled, which reports its clips without a score.
-         */
-        val tricks: List<LabelledTrick>? = null,
-    )
-}
 
 class EvaluationManifestTests {
     /**

@@ -1,11 +1,9 @@
 package com.hoiekim.turnip.media
 
 import com.hoiekim.turnip.clipeditor.HorizonLeveler
-import com.hoiekim.turnip.pose.PendingStubRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
@@ -16,10 +14,6 @@ import kotlin.math.sin
  * one) need a muxer and live in the androidTest `RollTrackTests`.
  */
 class RollTrackTests {
-    /** `HorizonLeveler` is the clipeditor part's; the sign test's leveling half waits for it. */
-    @get:Rule
-    val pendingStubs = PendingStubRule()
-
     /** A roll clearly off level and clearly one-sided, so a sign error can't pass as rounding. */
     private val roll = 7.0 * PI / 180
 

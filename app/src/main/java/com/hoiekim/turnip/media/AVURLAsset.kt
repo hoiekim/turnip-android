@@ -3,7 +3,7 @@ package com.hoiekim.turnip.media
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.net.Uri
+import androidx.core.net.toUri
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.CGAffineTransform
 import com.hoiekim.turnip.foundation.CGSize
@@ -80,7 +80,7 @@ data class AVURLAsset(val url: URI) {
             when (url.scheme) {
                 "file" -> extractor.setDataSource(File(url).path)
                 "content", "android.resource" ->
-                    extractor.setDataSource(AppEnvironment.appContext, Uri.parse(url.toString()), null)
+                    extractor.setDataSource(AppEnvironment.appContext, url.toString().toUri(), null)
                 else -> extractor.setDataSource(url.toString())
             }
         } catch (e: Exception) {
@@ -97,7 +97,7 @@ data class AVURLAsset(val url: URI) {
             when (url.scheme) {
                 "file" -> retriever.setDataSource(File(url).path)
                 "content", "android.resource" ->
-                    retriever.setDataSource(AppEnvironment.appContext, Uri.parse(url.toString()))
+                    retriever.setDataSource(AppEnvironment.appContext, url.toString().toUri())
                 else -> retriever.setDataSource(url.toString(), emptyMap())
             }
         } catch (e: Exception) {

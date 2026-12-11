@@ -1,6 +1,7 @@
 package com.hoiekim.turnip.clipeditor
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.media.VideoFrameTimes
 import com.hoiekim.turnip.pose.TestVideoWriter
 import kotlinx.coroutines.runBlocking
@@ -17,7 +18,7 @@ class FollowCropDeviceTests {
     fun testFrameTimesAreReadOffTheTrack() = runBlocking {
         val file = TestVideoWriter.writeTestVideo(frameCount = 90, width = 64, height = 36, fps = 30)
         try {
-            val loaded = VideoFrameTimes.load(file.path, range = 0.0..2.0)
+            val loaded = VideoFrameTimes.load(AVURLAsset(file), range = 0.0..2.0)
 
             assertNotNull(loaded)
             val times = loaded!!
