@@ -10,8 +10,8 @@ import com.hoiekim.turnip.foundation.CGFloat
 import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.foundation.uuidString
-import com.hoiekim.turnip.pose.PoseFixture
 import com.hoiekim.turnip.pose.PoseFrameResult
+import com.hoiekim.turnip.pose.PoseKeypoint
 import com.hoiekim.turnip.pose.TestVideoWriter
 import com.hoiekim.turnip.settings.TurnipSettings
 import com.hoiekim.turnip.trickdetection.NormalizedRect
@@ -154,7 +154,24 @@ class ClipListTests {
     /** An athlete crossing the frame left to right, sampled every 0.1 s. */
     private fun crossingAthlete(): List<PoseFrameResult> = (0 until 30).map { index ->
         val x = 0.2f + 0.02f * index.toFloat()
-        PoseFixture.frame(index = index, hip = x to 0.6f, upperBody = x to 0.3f)
+        poseFrame(index = index, hip = x to 0.6f, upperBody = x to 0.3f)
+    }
+
+    /**
+     * `PoseFixture.frame` (the pose domain's JVM test helper, which an instrumented test can't reach): the hips and
+     * upper body confident where given, every other keypoint below the confidence threshold, at the pipeline's stride
+     * of 3 over a 30 fps video.
+     */
+    private fun poseFrame(index: Int, hip: Pair<Float, Float>, upperBody: Pair<Float, Float>): PoseFrameResult {
+        val keypoints = PoseKeypoint.names.map { name ->
+            when (name) {
+                "left_hip", "right_hip" -> PoseKeypoint(name, y = hip.second, x = hip.first, confidence = 0.9f)
+                "left_shoulder", "right_shoulder", "nose" ->
+                    PoseKeypoint(name, y = upperBody.second, x = upperBody.first, confidence = 0.9f)
+                else -> PoseKeypoint(name, y = 0f, x = 0f, confidence = 0.05f)
+            }
+        }
+        return PoseFrameResult(frameIndex = index * 3, timestamp = index * 0.1, keypoints = keypoints)
     }
 
     /**
