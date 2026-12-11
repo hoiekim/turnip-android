@@ -157,8 +157,8 @@ class PixelBuffer(
                 val chromaHeight = (height + 1) / 2
                 listOf(
                     Plane(ByteBuffer.wrap(ByteArray(width * height)), rowStride = width, pixelStride = 1),
-                    Plane(ByteBuffer.wrap(ByteArray(chromaWidth * chromaHeight)), chromaWidth, pixelStride = 1),
-                    Plane(ByteBuffer.wrap(ByteArray(chromaWidth * chromaHeight)), chromaWidth, pixelStride = 1),
+                    Plane(ByteBuffer.wrap(ByteArray(chromaWidth * chromaHeight)), 0, chromaWidth, pixelStride = 1),
+                    Plane(ByteBuffer.wrap(ByteArray(chromaWidth * chromaHeight)), 0, chromaWidth, pixelStride = 1),
                 )
             } else {
                 val rowBytes = width * BYTES_PER_INTERLEAVED_PIXEL
@@ -185,7 +185,7 @@ class PixelBuffer(
             pixelFormat: PixelFormat = PixelFormat.bgra32,
         ): PixelBuffer {
             require(!pixelFormat.isYCbCr) { "withBytes wraps one interleaved plane; $pixelFormat is planar" }
-            val plane = Plane(ByteBuffer.wrap(bytes), bytesPerRow, pixelStride = BYTES_PER_INTERLEAVED_PIXEL)
+            val plane = Plane(ByteBuffer.wrap(bytes), 0, bytesPerRow, pixelStride = BYTES_PER_INTERLEAVED_PIXEL)
             return PixelBuffer(width, height, pixelFormat, listOf(plane))
         }
 

@@ -49,12 +49,24 @@ fun PixelBuffer.Companion.wrapping(
     }
 }
 
-/** A copy of [bitmap]'s pixels, which must be `ARGB_8888` (red, green, blue, alpha bytes in memory). */
+/**
+ * A copy of [bitmap]'s pixels as [PixelFormat.rgba32] (`ARGB_8888` keeps red, green, blue, alpha bytes in memory). A
+ * bitmap in any other config (a hardware one, RGB_565, …) is converted to `ARGB_8888` first.
+ */
 fun PixelBuffer.Companion.copying(bitmap: Bitmap): PixelBuffer {
-    require(bitmap.config == Bitmap.Config.ARGB_8888) { "Expected an ARGB_8888 bitmap, got ${bitmap.config}" }
-    val bytes = ByteBuffer.allocate(bitmap.rowBytes * bitmap.height)
-    bitmap.copyPixelsToBuffer(bytes)
-    return PixelBuffer.withBytes(bitmap.width, bitmap.height, bytes.array(), bitmap.rowBytes, PixelFormat.rgba32)
+    val argb = if (bitmap.config == Bitmap.Config.ARGB_8888) {
+        bitmap
+    } else {
+        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+            ?: throw PoseError.InferenceFailed("Could not convert a ${bitmap.config} bitmap to ARGB_8888")
+    }
+    try {
+        val bytes = ByteBuffer.allocate(argb.rowBytes * argb.height)
+        argb.copyPixelsToBuffer(bytes)
+        return PixelBuffer.withBytes(argb.width, argb.height, bytes.array(), argb.rowBytes, PixelFormat.rgba32)
+    } finally {
+        if (argb !== bitmap) argb.recycle()
+    }
 }
 
 /**

@@ -1,6 +1,5 @@
 package com.hoiekim.turnip.pose
 
-import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import com.hoiekim.turnip.cliplist.ClipThumbnailLoader
 import com.hoiekim.turnip.foundation.CGPoint
@@ -84,12 +83,11 @@ class TorsoColorReader {
             } catch (_: RuntimeException) {
                 null
             } ?: return null
-            val argb =
-                if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
             return try {
-                PixelBuffer.copying(argb)
+                PixelBuffer.copying(bitmap)
+            } catch (_: PoseError) {
+                null
             } finally {
-                if (argb !== bitmap) argb.recycle()
                 bitmap.recycle()
             }
         }

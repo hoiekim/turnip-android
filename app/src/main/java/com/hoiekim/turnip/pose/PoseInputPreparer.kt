@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.pose
 
+import android.graphics.Bitmap
 import com.hoiekim.turnip.foundation.CGRect
 
 /**
@@ -36,4 +37,12 @@ data class PoseInputPreparer(
         PixelRenderer.render(pixelBuffer, uprightTransform.concatenating(letterboxTransform), outputBuffer)
         return PoseModelInput(tensor = preprocessor.packRGB(outputBuffer), mapping = mapping)
     }
+
+    /**
+     * [prepare] for a camera frame the live path holds as a [Bitmap] (CameraX's `ImageProxy.toBitmap()`, in the
+     * sensor's orientation): copied into a [PixelBuffer], then the same path. An Android addition — on iOS the live
+     * path hands over the capture's `CVPixelBuffer` itself.
+     */
+    fun prepare(bitmap: Bitmap, rotationDegrees: Int = 0): PoseModelInput =
+        prepare(pixelBuffer = PixelBuffer.copying(bitmap), rotationDegrees = rotationDegrees)
 }
