@@ -1,14 +1,25 @@
 package com.hoiekim.turnip.processing
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.hoiekim.turnip.foundation.CGFloat
+import com.hoiekim.turnip.foundation.TimeInterval
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 
 /**
  * The geometry behind Processing's swipe-to-browse: how far the page follows the finger while a drag is in
  * progress, and which neighbor — if any — letting go commits to. Kept out of the view so the distances and the
  * resistance at either end of the grid are exercised without a running gesture. The gesture itself lives with
- * `ProcessingView`.
+ * `ProcessingView`; the settle's animated half is [rememberSettledValue] below.
  */
 object BrowseSwipe {
     /**
@@ -66,6 +77,21 @@ object BrowseSwipe {
         return direction
     }
 
+    /**
+     * How far ahead of the finger, in seconds of its current speed, a drag's projected end lies: SwiftUI's
+     * `DragGesture.Value.predictedEndTranslation`, which Compose has no counterpart of. The pointer's velocity comes
+     * from Compose's `VelocityTracker` (recent samples only, so a finger that stopped before lifting projects
+     * nowhere, as on iOS); this is the look-ahead SwiftUI's prediction applies to it.
+     */
+    const val projectionTime: TimeInterval = 0.25
+
+    /**
+     * Where a drag that has moved [translation] (dp) at [velocity] (dp per second) would end had it kept its speed —
+     * the `predictedTranslation` [commit] and the dismiss checks read.
+     */
+    fun predictedEndTranslation(translation: CGFloat, velocity: CGFloat): CGFloat =
+        translation + velocity * projectionTime
+
     private fun direction(translation: CGFloat): Direction? {
         if (translation > 0) return Direction.previous
         if (translation < 0) return Direction.next
@@ -94,6 +120,64 @@ object BrowseSwipe {
         fun play(animation: AnimationSpec<Float>, change: () -> Unit): Settle {
             change()
             return Settle(animation, count + 1)
+        }
+    }
+}
+
+/**
+ * SwiftUI's `View.animation(for: settle)`, the half of a settle a composable plays: the value a swiped page draws at,
+ * from [value] (the page's `dragTranslation`) and [settle].
+ *
+ * While a drag moves the page, the value is drawn as it is — no animation, and no frame of lag behind the finger.
+ * When a settle changes it, the page animates there with the settle's animation, from wherever it was drawn: even
+ * when the finger lifts in the same frame as its last move, so the drag's final unanimated write and the settle
+ * arrive together, the settle still animates rather than cutting to where it lands. A drag move arriving mid-settle
+ * cuts the animation short, as an unanimated write does on iOS.
+ *
+ * Read the returned function in a layout or draw block (`Modifier.offset { }`), so the page moves without
+ * recomposing.
+ */
+@Composable
+fun rememberSettledValue(value: () -> Float, settle: () -> BrowseSwipe.Settle): () -> Float {
+    val state = remember { SettledValue(value(), settle()) }
+    LaunchedEffect(state) {
+        snapshotFlow { value() to settle() }.collectLatest { (target, next) -> state.update(target, next) }
+    }
+    return remember(state) { { state.current(value(), settle()) } }
+}
+
+/** [rememberSettledValue]'s bookkeeping: the settle last played, and the value drawn before it. */
+private class SettledValue(initialValue: Float, private var played: BrowseSwipe.Settle) {
+    private val animatable = Animatable(initialValue)
+    private var isAnimating by mutableStateOf(false)
+
+    /** Where the page was last drawn outside a settle's animation, or where an interrupted one left it. */
+    private var lastValue by mutableFloatStateOf(initialValue)
+
+    fun current(value: Float, settle: BrowseSwipe.Settle): Float = when {
+        isAnimating -> animatable.value
+        // A settle played but not yet picked up: hold the page where it was, rather than drawing it where the
+        // settle lands for a frame before animating it there.
+        settle != played -> lastValue
+        else -> value
+    }
+
+    suspend fun update(target: Float, settle: BrowseSwipe.Settle) {
+        val animation = settle.animation
+        if (settle == played || animation == null) {
+            played = settle
+            lastValue = target
+            return
+        }
+        val from = if (isAnimating) animatable.value else lastValue
+        played = settle
+        isAnimating = true
+        try {
+            animatable.snapTo(from)
+            animatable.animateTo(target, animation)
+        } finally {
+            lastValue = animatable.value
+            isAnimating = false
         }
     }
 }
