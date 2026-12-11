@@ -64,7 +64,7 @@ import kotlin.time.TimeSource
 data class ExpansionFlightGeometry(
     /** Where the card is on screen, in the same space `sourceFrame`/`destination` use. */
     val rect: CGRect,
-    /** The visible window onto the card's content, in the card's own coordinates (origin at `destination`'s top-left). */
+    /** The visible window onto the card's content, in the card's own coordinates (origin at `destination`'s origin). */
     val region: CGRect,
     /** The uniform scale mapping [region] onto [rect]. */
     val scale: CGFloat,
@@ -190,7 +190,12 @@ data class ExpansionFlightGeometry(
          *   aspect-fills it, so the window at `progress == 0` is its largest sub-rect with the tile's own aspect
          *   ratio, centered.
          */
-        fun resolve(progress: CGFloat, sourceFrame: CGRect, destination: CGRect, focus: CGRect): ExpansionFlightGeometry {
+        fun resolve(
+            progress: CGFloat,
+            sourceFrame: CGRect,
+            destination: CGRect,
+            focus: CGRect,
+        ): ExpansionFlightGeometry {
             val width = sourceFrame.width + (destination.width - sourceFrame.width) * progress
             val height = sourceFrame.height + (destination.height - sourceFrame.height) * progress
             val midX = sourceFrame.midX + (destination.midX - sourceFrame.midX) * progress

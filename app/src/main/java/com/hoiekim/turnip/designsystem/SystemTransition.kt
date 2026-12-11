@@ -21,7 +21,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
@@ -97,14 +97,18 @@ fun FullScreenCover(content: @Composable () -> Unit) {
     ) {
         val view = LocalView.current
         val window = (view.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            window ?: return@SideEffect
-            window.setWindowAnimations(0)
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
+        // Once per window, before its first frame is drawn: the window manager plays (or skips) the enter animation
+        // when the window first shows its content.
+        DisposableEffect(window) {
+            if (window != null) {
+                window.setWindowAnimations(0)
+                window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
             }
+            onDispose {}
         }
         AccessibilityAnnouncement.Host()
         // A window of its own is a semantics tree of its own: the root's resource-id mapping doesn't reach it.
@@ -126,7 +130,8 @@ class AnimationCurve private constructor(val durationMillis: Int, val easing: Ea
         /** SwiftUI's `.easeInOut` with no duration: 0.35 s. */
         val default: AnimationCurve = easeInOut(0.35)
 
-        fun easeInOut(duration: TimeInterval) = AnimationCurve(millis(duration), CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
+        fun easeInOut(duration: TimeInterval) =
+            AnimationCurve(millis(duration), CubicBezierEasing(0.42f, 0f, 0.58f, 1f))
 
         fun easeIn(duration: TimeInterval) = AnimationCurve(millis(duration), CubicBezierEasing(0.42f, 0f, 1f, 1f))
 

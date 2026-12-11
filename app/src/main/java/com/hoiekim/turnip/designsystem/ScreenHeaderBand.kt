@@ -30,7 +30,7 @@ object ScreenHeaderMetrics {
     /** The row the bar's items are centered in, at the top of the band: the whole band, in Material's bar. */
     val itemRowHeight: Dp = 64.dp
 
-    /** The inset from the screen's side edges that puts a 48 dp control's glyph where the bar's own leading glyph sits. */
+    /** The inset from the screen's side edges that puts a 48 dp control's glyph where the bar's leading glyph sits. */
     val horizontalInset: Dp = 4.dp
 
     /**
