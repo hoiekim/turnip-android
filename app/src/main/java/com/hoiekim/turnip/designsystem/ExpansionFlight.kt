@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.designsystem
 
+import android.os.Handler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationEndReason
 import androidx.compose.animation.core.AnimationVector1D
@@ -442,7 +443,10 @@ class FlightScrubber(
                             if (continuation.isActive) continuation.resume(Unit)
                         }
                     }
-                    continuation.invokeOnCancellation { player.removeListener(listener) }
+                    // Cancellation can run on any thread, and the player is only used on its own.
+                    continuation.invokeOnCancellation {
+                        Handler(player.applicationLooper).post { player.removeListener(listener) }
+                    }
                     if (player.playbackState == Player.STATE_IDLE || player.currentMediaItem == null) {
                         continuation.resume(Unit)
                         return@suspendCancellableCoroutine

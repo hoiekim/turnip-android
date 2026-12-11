@@ -1,6 +1,7 @@
 package com.hoiekim.turnip.processing
 
 import android.graphics.Bitmap
+import android.os.Handler
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -1047,7 +1048,10 @@ private fun ExoPlayer.progressSeek(): suspend (TimeInterval) -> Unit = { time ->
                     if (continuation.isActive) continuation.resume(Unit)
                 }
             }
-            continuation.invokeOnCancellation { player.removeListener(listener) }
+            // Cancellation can run on any thread, and the player is only used on its own.
+            continuation.invokeOnCancellation {
+                Handler(player.applicationLooper).post { player.removeListener(listener) }
+            }
             if (player.playbackState == Player.STATE_IDLE || player.currentMediaItem == null) {
                 continuation.resume(Unit)
                 return@suspendCancellableCoroutine
