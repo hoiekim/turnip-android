@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.hoiekim.turnip.drafts.Draft
 import com.hoiekim.turnip.drafts.DraftAnalysis
 import com.hoiekim.turnip.drafts.DraftStore
+import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.media.SelectedVideo
 import com.hoiekim.turnip.photos.MediaAsset
 import com.hoiekim.turnip.photos.MediaAssetCollection
@@ -147,7 +148,7 @@ class VideoLibraryViewModel(
                 // Ordinary library videos are content URIs and this is a no-op for them
                 // (`deleteTemporaryExport` discriminates on the temporary directory); exports are deleted the
                 // moment nothing references them anymore.
-                PhotoVideoResolver.deleteTemporaryExport(video.asset)
+                PhotoVideoResolver.deleteTemporaryExport(video.asset.url)
                 // A draft's take stays in the app's storage: it goes once the draft is finished.
                 val draftID = video.draftID
                 if (draftID != null && value.none { it.draftID == draftID }) {
@@ -479,7 +480,7 @@ class VideoLibraryViewModel(
         val file = drafts.videoURL(draft.id) ?: return null
         return SelectedVideo(
             assetIdentifier = draft.assetIdentifier,
-            asset = file.toURI(),
+            asset = AVURLAsset(file),
             duration = draft.duration,
             detectedClips = detectedClips,
             partialPose = if (detectedClips == null) partialPose else null,
@@ -559,7 +560,7 @@ class VideoLibraryViewModel(
                 }
                 val video = SelectedVideo(
                     assetIdentifier = identifier,
-                    asset = resolved,
+                    asset = AVURLAsset(resolved),
                     duration = asset.duration,
                     detectedClips = detectedClips,
                     partialPose = if (detectedClips == null) {

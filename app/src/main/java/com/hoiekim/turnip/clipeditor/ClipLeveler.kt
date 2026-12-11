@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.clipeditor
 
+import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.media.RollTrack
 import com.hoiekim.turnip.trickdetection.TrickWindow
 
@@ -17,7 +18,7 @@ object ClipLeveler {
      * cancellation or an unreadable file. `asset` is the video's URI (`MediaAsset.contentUri`, or a file's).
      */
     suspend fun levelingRotation(asset: String, window: TrickWindow): Double? {
-        val tilts = RollTrack.tilts(asset, window)
+        val tilts = RollTrack.tilts(AVURLAsset.of(asset), window)
         if (tilts != null) {
             return HorizonLeveler.levelingRotation(tilts)
         }

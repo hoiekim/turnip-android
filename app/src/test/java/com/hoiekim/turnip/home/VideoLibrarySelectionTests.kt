@@ -54,7 +54,7 @@ class VideoLibrarySelectionTests {
         wait("the resolved video should reach the path") { model.path.size == 1 }
 
         assertEquals("asset-1", model.path.first().assetIdentifier)
-        assertEquals(uri, model.path.first().asset)
+        assertEquals(uri, model.path.first().asset.url)
         assertEquals(12.5, model.path.first().duration, 0.0)
         assertNull("a tapped tile has not been analyzed", model.path.first().detectedClips)
         assertNull(model.errorMessage)

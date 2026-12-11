@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.home
 
+import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.media.SelectedVideo
 import com.hoiekim.turnip.photos.PhotoLibraryError
 import com.hoiekim.turnip.processing.BrowseSwipe
@@ -25,7 +26,7 @@ class VideoLibraryTrashTests {
 
     private val video = SelectedVideo(
         assetIdentifier = "asset-1",
-        asset = File("/tmp/turnip-trash.mov").toURI(),
+        asset = AVURLAsset(File("/tmp/turnip-trash.mov")),
         duration = 4.0,
     )
 

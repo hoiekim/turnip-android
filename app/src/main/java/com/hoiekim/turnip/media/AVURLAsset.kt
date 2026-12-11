@@ -30,6 +30,15 @@ data class AVURLAsset(val url: URI) {
     /** `AVURLAsset(url:)` for a file URL, which the port carries as a [File]. */
     constructor(url: File) : this(url.toURI())
 
+    companion object {
+        /**
+         * The asset at [location], a URI string (`content://…`, `file:…`) or a bare file path — the form the clip
+         * editor carries a video in (`ClipEditorSource.asset`).
+         */
+        fun of(location: String): AVURLAsset =
+            if (location.startsWith("/")) AVURLAsset(File(location)) else AVURLAsset(URI.create(location))
+    }
+
     /** The file behind a `file:` URI, or `null` for a content URI. */
     val file: File? get() = if (url.scheme == "file") File(url) else null
 

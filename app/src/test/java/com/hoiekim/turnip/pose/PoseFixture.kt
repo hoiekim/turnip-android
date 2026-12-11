@@ -152,3 +152,6 @@ fun MultiPoseFrame(single: PoseFrameResult): MultiPoseFrame = MultiPoseFrame(
     primary = single,
     people = if (single.keypoints.isEmpty()) emptyList() else listOf(DetectedPerson.fixture(single.keypoints)),
 )
+
+/** `MultiPoseFrame.init(single:)` as a function reference (`frames.map(MultiPoseFrame::single)`). */
+fun MultiPoseFrame.Companion.single(frame: PoseFrameResult): MultiPoseFrame = MultiPoseFrame(single = frame)

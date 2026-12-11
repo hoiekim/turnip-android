@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.home
 
+import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.foundation.AppDirectories
 import com.hoiekim.turnip.foundation.uuidString
 import com.hoiekim.turnip.media.SelectedVideo
@@ -41,7 +42,7 @@ class PrivacyComplianceTests {
 
         try {
             val viewModel = VideoLibraryViewModel(library = FakePhotoLibrary())
-            viewModel.path = listOf(SelectedVideo(assetIdentifier = "test", asset = file.toURI(), duration = 1.0))
+            viewModel.path = listOf(SelectedVideo(assetIdentifier = "test", asset = AVURLAsset(file), duration = 1.0))
             assertTrue("appending must not delete the export", file.exists())
 
             viewModel.path = emptyList()
@@ -67,7 +68,7 @@ class PrivacyComplianceTests {
             file.writeText("x")
 
             val viewModel = VideoLibraryViewModel(library = FakePhotoLibrary())
-            viewModel.path = listOf(SelectedVideo(assetIdentifier = "test", asset = file.toURI(), duration = 1.0))
+            viewModel.path = listOf(SelectedVideo(assetIdentifier = "test", asset = AVURLAsset(file), duration = 1.0))
 
             viewModel.path = emptyList()
             assertTrue("popping the SelectedVideo must not delete a prefixed file outside tmp/", file.exists())

@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.clipeditor
 
+import com.hoiekim.turnip.media.AVURLAsset
 import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -259,7 +260,7 @@ object DeviceEditorMedia : EditorMedia {
     }
 
     override suspend fun frameTimes(asset: String, range: ClosedFloatingPointRange<Double>): VideoFrameTimes? =
-        VideoFrameTimes.load(asset, range)
+        VideoFrameTimes.load(AVURLAsset.of(asset), range)
 
     private fun MediaFormat.integer(key: String): Int? =
         if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
