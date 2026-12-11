@@ -27,7 +27,8 @@ import kotlin.math.roundToInt
  * (`MediaExtractor`, `MediaMetadataRetriever`) are opened per use and must be released by whoever opens them.
  */
 data class AVURLAsset(val url: URI) {
-    constructor(file: File) : this(file.toURI())
+    /** `AVURLAsset(url:)` for a file URL, which the port carries as a [File]. */
+    constructor(url: File) : this(url.toURI())
 
     /** The file behind a `file:` URI, or `null` for a content URI. */
     val file: File? get() = if (url.scheme == "file") File(url) else null
