@@ -115,7 +115,8 @@ android {
         // Android 10: scoped storage and MediaStore's pending-item writes, the floor everything here is built on.
         minSdk = 29
         targetSdk = 36
-        // The release, iOS's MARKETING_VERSION; CI sets versionCode for store uploads.
+        // versionName is the release, iOS's MARKETING_VERSION. versionCode is raised by hand before each Play upload:
+        // Play refuses a bundle whose versionCode it has already seen, and nothing here sets it.
         versionCode = 1
         versionName = "1.2"
 
