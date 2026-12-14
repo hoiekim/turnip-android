@@ -1,18 +1,52 @@
 # Turnip privacy compliance notes
 
-The single home for the answers App Store Connect asks for at submission
-time, so nobody has to reverse-engineer them later. v1 is the fully
-on-device release; anything that changes with v2 (upload, accounts) is
-marked as such below.
+The single home for the answers Google Play Console and App Store Connect
+ask for at submission time, so nobody has to reverse-engineer them later.
+v1 is the fully on-device release; anything that changes with v2 (upload,
+accounts) is marked as such below.
 
-The plain-language version users and reviewers see is authored in
-[`site/privacy.html`](../site/privacy.html) (mirrored on GitHub Pages at
-<https://hoiekim.github.io/turnip-ios/privacy.html>) and ported into
-`turnip-farm` (`src/client/pages/Privacy.tsx`), served at
-<https://turnip.hoie.kim/privacy> and used as the Privacy Policy URL in App
-Store Connect (with <https://turnip.hoie.kim/> as Marketing URL and
-<https://turnip.hoie.kim/support> as Support URL). This doc is the technical
-source it's summarized from — keep both in sync when data handling changes.
+The plain-language policy for the Android app is authored in
+[`site/privacy.html`](../site/privacy.html) and published by the Deploy Pages
+workflow at <https://hoiekim.github.io/turnip-android/privacy.html>, the
+Privacy Policy URL in Google Play Console (with the site's `support.html` as
+its support page). It says what the Android app does today; keep it in sync
+with this doc when data handling changes, and update it before contribution is
+switched on (below). The iOS app's own policy is
+<https://hoiekim.github.io/turnip-ios/privacy.html>; the App Store sections
+below are kept from the iOS notes this doc was ported from.
+
+## Google Play answers
+
+What the Android app declares in Play Console's App content. The build in
+this repository ships with contribution unavailable (no
+`turnip.googleServerClientId`, and `turnip-farm` has no `POST /api/auth/google`
+route yet), so the answers are the on-device core path's:
+
+- **Data safety: no data collected or shared.** Two unauthenticated HTTPS
+  `GET`s run without contribution: `ModelUpdateClient` polls
+  `GET /api/models/current` on launch and foreground, and `FarmClient` polls
+  `GET /api/taxonomy/current` at most every six hours. Neither carries an
+  account token, an identifier or user content. No analytics, crash-reporting
+  or advertising SDK is linked.
+- **Advertising ID: not used.** No library merges `com.google.android.gms.permission.AD_ID`
+  into the manifest.
+- **Photo and video permissions:** `READ_MEDIA_VIDEO` is declared as core use
+  (Home is a grid of every video on the device, analyzed on-device).
+  `READ_MEDIA_VISUAL_USER_SELECTED` gives Android 14's partial access.
+- **Foreground service permissions: none.** LiteRT merges
+  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`, and Play asset
+  delivery its `ExtractionForegroundService` (type `dataSync`), for downloading
+  models as Play AI packs. The pose model ships in the app's assets and nothing
+  starts a foreground service, so `AndroidManifest.xml` removes all three
+  (`tools:node="remove"`), and Play asks for no foreground-service declaration.
+  A feature that needs one must put them back and declare it.
+- **Ads: none. App access: everything without an account. Target audience:
+  13 and over** (an under-13 group would bring in the Families policy).
+
+**Before contribution ships on Android**, update `site/privacy.html` and the
+Data safety form: Sign in with Google hands the farm an ID token that carries
+the Google account's ID, name, email address and profile picture, and the
+contributed data is the same as iOS's (see "Contribution" below).
 
 ## App Store "nutrition label" answers
 

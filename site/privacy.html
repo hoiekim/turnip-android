@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Turnip for Android</title>
+  <meta name="description" content="Turnip for Android's privacy policy: your videos never leave your phone, the app collects no personal data, and what its update checks send." />
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="icon" href="assets/favicon-64.png" sizes="64x64" type="image/png" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site">
+    <div class="wrap">
+      <a class="logo-link" href="index.html" aria-label="Turnip home">
+        <img src="assets/wordmark.png" alt="Turnip" />
+      </a>
+      <nav class="site">
+        <a href="index.html">Home</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/hoiekim/turnip-android">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="wrap">
+      <h1>Privacy Policy</h1>
+      <p class="lead">
+        Turnip for Android. Last updated December 14, 2026. Short version:
+        your videos never leave your phone. Core editing, naming, and your
+        Profile run entirely on-device with no account, and the Android app
+        collects no personal data. Turnip never sells your data, shows ads,
+        or tracks you across apps or websites.
+      </p>
+
+      <div class="faq">
+        <div class="faq-item">
+          <h3>What never leaves your phone</h3>
+          <p>
+            Turnip never uploads your videos, video frames, thumbnails, audio,
+            location, contacts, or gallery identifiers. Your Profile —
+            achievements, saved-clip history, whether a clip shows you, and
+            anything learned by on-device personalization — stays on your
+            phone.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Contributing named clips</h3>
+          <p>
+            The iPhone app lets people opt in to contributing named clips to
+            improve Turnip's trick detection. That option is not available in
+            the Android app yet. Before it is, this policy will be updated to
+            say exactly what it sends, and nothing will be sent unless you
+            turn it on and agree.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Vocabulary and model update checks</h3>
+          <p>
+            The app checks <code>turnip.hoie.kim</code> over HTTPS for updates
+            to the shared trick vocabulary (at most every six hours) and for
+            new on-device trick-detection models (on launch and when you
+            return to the app). Those requests carry no account, no user
+            identifier, and none of your videos or data. Standard server
+            access logs are kept for at most 30 days.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Device permissions and on-device storage</h3>
+          <p>
+            <strong>Videos access:</strong> used on your phone to show your
+            videos, save exported clips, and delete a saved clip's video from
+            your gallery if you explicitly ask Turnip to; Android asks you to
+            confirm each deletion. On Android 14 and later you can allow
+            access to selected videos only.
+          </p>
+          <p>
+            <strong>Camera and microphone access:</strong> requested only if
+            you record inside the app. Recordings save straight to your
+            gallery and never leave your phone. The in-app camera also reads
+            the phone's motion sensors to level recordings; those readings
+            stay inside your video file or are discarded immediately.
+          </p>
+          <p>
+            <strong>On-device library and caches:</strong> your Profile clip
+            library, stored poses, and pose analysis caches live in the app's
+            private storage. They are left out of Android backups and device
+            transfers, so uninstalling Turnip deletes them. Turning off
+            <strong>Learn from my clips</strong> in Settings deletes the
+            personalization cache.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Third parties and service providers</h3>
+          <p>
+            Turnip includes no third-party analytics or advertising SDKs. Pose
+            detection runs on your phone with Google's LiteRT (TensorFlow
+            Lite), which transmits no data. Model updates and the trick
+            vocabulary are served by Turnip's server, hosted on
+            <strong>DigitalOcean</strong>, with model files stored on
+            <strong>Cloudflare R2</strong>.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Children's privacy</h3>
+          <p>
+            Turnip for Android collects no personal data from anyone,
+            including children.
+          </p>
+        </div>
+
+        <div class="faq-item">
+          <h3>Questions</h3>
+          <p>
+            Reach out any time — see the <a href="support.html">support
+            page</a> or email <a href="mailto:turnip@hoie.kim">turnip@hoie.kim</a>.
+            The full technical breakdown behind this policy is kept up to date
+            in the
+            <a href="https://github.com/hoiekim/turnip-android/blob/main/docs/PRIVACY.md">source repo</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <p>&copy; 2026 Hoie Kim</p>
+      <nav class="links">
+        <a href="index.html">Home</a>
+        <a href="support.html">Support</a>
+        <a href="https://github.com/hoiekim/turnip-android">GitHub</a>
+        <a href="https://github.com/hoiekim/turnip-android/blob/main/LICENSE">License</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

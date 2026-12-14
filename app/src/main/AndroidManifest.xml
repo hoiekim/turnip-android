@@ -15,6 +15,15 @@
     <!-- The OTA trick-model manifest and, once contributing is on, turnip-farm. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- LiteRT declares these for downloading models as Play AI packs. Turnip ships its pose model inside the app and
+         runs no foreground service, and Google Play asks every app that declares a foreground-service type to justify
+         it with a video, so they come out of the merged manifest. -->
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"
+        tools:node="remove" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -45,5 +54,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Play asset delivery's AI-pack extraction service, which LiteRT brings in disabled: the one service that
+             declares a foreground-service type (dataSync). -->
+        <service
+            android:name="com.google.android.play.core.assetpacks.ExtractionForegroundService"
+            tools:node="remove" />
     </application>
 </manifest>
