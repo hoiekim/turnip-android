@@ -101,6 +101,14 @@ val downloadPoseModel = tasks.register<DownloadPoseModel>("downloadPoseModel") {
 
 tasks.named("preBuild") { dependsOn(downloadPoseModel) }
 
+/**
+ * The Play listing's graphics (marketing/play-store/README.md) render the app's screens on the JVM with Paparazzi.
+ * It joins the build only when -Pturnip.playStoreGraphics is set, so the unit tests CI runs keep the plain-JVM
+ * classpath they are written for (docs/PORTING.md §6) and its renderer is never downloaded there.
+ */
+val playStoreGraphics: Boolean = providers.gradleProperty("turnip.playStoreGraphics").isPresent
+if (playStoreGraphics) apply(plugin = "app.cash.paparazzi")
+
 fun String.asBuildConfigString() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -168,6 +176,10 @@ android {
                 val hostRoot = layout.buildDirectory.dir("tmp/jvmTestHost/${it.name}").get().asFile.absolutePath
                 it.systemProperty("turnip.jvmTestRoot", hostRoot)
                 it.doFirst { File(hostRoot).deleteRecursively() }
+                if (playStoreGraphics) {
+                    val graphics = rootProject.file("marketing/play-store").absolutePath
+                    it.systemProperty("turnip.playStoreGraphicsDir", graphics)
+                }
             }
         }
     }
@@ -184,6 +196,10 @@ android {
         // Fixtures both the JVM tests and the device tests use (the Swift test target shares them by being one target).
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
+        if (playStoreGraphics) {
+            getByName("test").kotlin.directories.add("src/playStoreGraphics/java")
+            getByName("test").resources.directories.add("src/playStoreGraphics/resources")
+        }
     }
 
     packaging {
