@@ -170,8 +170,9 @@ class FarmAccount(val client: FarmClient?, val credentials: FarmCredentials) {
      * Launch and foreground check, iOS's `verifyAppleCredential()` (`BACKEND_DESIGN.md` §7.1). iOS asks Sign in
      * with Apple whether the credential was revoked or vanished; Google offers apps no such check. What still
      * applies is the other half: a session the store no longer holds — its Keystore key gone, say — ends the
-     * signed-in state here too. A revocation on Google's side ends the session the way iOS's simulator path does:
-     * the farm drops the session, and the next call's `401` signs the app out.
+     * signed-in state here too. Nothing on Google's side ends a farm session: the farm doesn't subscribe to
+     * Google's account events, so a session outlives a Google-side sign-out until the user signs out here,
+     * deletes the account, or the session expires. Once it is gone, the next call's `401` signs the app out.
      */
     suspend fun verifyCredential() {
         if (isSignedIn && credentials.sessionToken == null) sessionEnded()
