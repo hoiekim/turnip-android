@@ -76,8 +76,8 @@ sealed class FarmError(message: String) : Exception(message) {
 
     /**
      * The farm couldn't reach the identity provider to check a sign-in: iOS's `appleUnavailable`. Read from
-     * `GOOGLE_UNAVAILABLE`, the code a farm with `/api/auth/google` is expected to answer, and from
-     * `APPLE_UNAVAILABLE`, the one today's farm answers for its provider.
+     * `GOOGLE_UNAVAILABLE`, which the farm's `/api/auth/google` answers when Google's keys are out of reach, and
+     * from `APPLE_UNAVAILABLE`, its Apple counterpart.
      */
     data object GoogleUnavailable : FarmError("Sign in with Google is unavailable. Try again later.")
 
@@ -104,10 +104,11 @@ class FarmClient(
      * [nonce], exchanged for a farm session — the Android counterpart of iOS's `POST /api/auth/apple`, which sends
      * the Apple identity token, the authorization code and the raw nonce.
      *
-     * The farm doesn't have this route yet. It is expected to verify the token against Google's keys, check that
-     * its audience is the app's server client ID and that its `nonce` claim is `sha256_hex(nonce)` — as
-     * `/api/auth/apple` checks Apple's — and answer with the same `{"session_token", "expires_at"}`. Everything
-     * after it (the Bearer session, sign-out, account deletion) is unchanged.
+     * The farm verifies the token against Google's keys, checks that its audience is the app's server client ID
+     * (the farm's `GOOGLE_CLIENT_ID`) and that its `nonce` claim is `sha256_hex(nonce)` — as `/api/auth/apple`
+     * checks Apple's — and answers with the same `{"session_token", "expires_at"}` (turnip-farm
+     * `BACKEND_DESIGN.md` §7.3). A farm with no `GOOGLE_CLIENT_ID` answers `404`. Everything after it (the Bearer
+     * session, sign-out, account deletion) is unchanged.
      */
     suspend fun signIn(idToken: String, nonce: String): SessionGrant {
         val body = buildJsonObject {

@@ -19,8 +19,9 @@ below are kept from the iOS notes this doc was ported from.
 
 What the Android app declares in Play Console's App content. The build in
 this repository ships with contribution unavailable (no
-`turnip.googleServerClientId`, and `turnip-farm` has no `POST /api/auth/google`
-route yet), so the answers are the on-device core path's:
+`turnip.googleServerClientId`, and `turnip-farm`'s `POST /api/auth/google` is
+off until its `GOOGLE_CLIENT_ID` is set), so the answers are the on-device core
+path's:
 
 - **Data safety: no data collected or shared.** Two unauthenticated HTTPS
   `GET`s run without contribution: `ModelUpdateClient` polls

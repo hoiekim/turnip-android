@@ -103,8 +103,8 @@ runs that same file with a small interpreter of its own
 
 Contribution needs two things this repository cannot supply: a Google OAuth
 client ID (`-Pturnip.googleServerClientId=…`, see
-[`CONTRIBUTING.md`](CONTRIBUTING.md)) and a `POST /api/auth/google` route on
-`turnip-farm`, which today only accepts Sign in with Apple. Until both
+[`CONTRIBUTING.md`](CONTRIBUTING.md)) and the same ID set as `turnip-farm`'s
+`GOOGLE_CLIENT_ID`, without which its `POST /api/auth/google` is off. Until both
 exist, the contribution switch explains that sign-in is unavailable.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the architecture and

@@ -42,8 +42,8 @@ needed for a working debug build.
 | `turnip.skipModelDownload` | `false` | skip downloading the pose model |
 
 Contribution's sign-in posts the Google ID token to `POST /api/auth/google`
-on the farm, which `turnip-farm` does not serve yet (it serves
-`/api/auth/apple` for the iOS app).
+on the farm. The farm answers `404` there until its `GOOGLE_CLIENT_ID` is set
+to the same web client ID.
 
 ## Dependency updates
 
