@@ -109,6 +109,9 @@ exist, the contribution switch explains that sign-in is unavailable.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for the architecture and
 [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup and tests.
+Every push to `main` ships to Google Play's internal testing track;
+[`docs/RELEASING.md`](docs/RELEASING.md) has the pipeline and its one-time
+setup.
 
 ## Requirements
 
