@@ -101,14 +101,24 @@ jobs:
           TURNIP_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
           TURNIP_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           TURNIP_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          # The farm's GOOGLE_CLIENT_ID, a repository variable since it isn't
+          # secret. Unset, the bundle ships with Sign in with Google, and so
+          # contributing, unavailable (docs/RELEASING.md).
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.TURNIP_GOOGLE_SERVER_CLIENT_ID }}
         run: |
           keystore="$RUNNER_TEMP/upload.jks"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
           version_code=$((VERSION_CODE_OFFSET + GITHUB_RUN_NUMBER))
           echo "versionCode $version_code"
+          if [ -n "$GOOGLE_SERVER_CLIENT_ID" ]; then
+            echo "Sign in with Google: on, for $GOOGLE_SERVER_CLIENT_ID"
+          else
+            echo "Sign in with Google: off (TURNIP_GOOGLE_SERVER_CLIENT_ID is not set)"
+          fi
           ./gradlew $GRADLE_ARGS bundleRelease \
             -Pturnip.versionCode="$version_code" \
-            -Pturnip.uploadKeystore="$keystore"
+            -Pturnip.uploadKeystore="$keystore" \
+            -Pturnip.googleServerClientId="$GOOGLE_SERVER_CLIENT_ID"
           rm -f "$keystore"
           # A bundle signed with the debug key would be refused by Play; fail
           # here, with a readable reason, rather than at the upload.

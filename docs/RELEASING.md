@@ -21,8 +21,10 @@ on pull requests, and a manual run from any branch but `main` is skipped.
 3. Runs the unit tests.
 4. Decodes the upload keystore into the runner's temporary directory and runs
    `./gradlew bundleRelease -Pturnip.versionCode=<code>
-   -Pturnip.uploadKeystore=<path>`, with the passwords and alias in the
-   environment. It refuses a bundle that came out debug-signed.
+   -Pturnip.uploadKeystore=<path> -Pturnip.googleServerClientId=<ID>`, with
+   the passwords and alias in the environment. The ID comes from a repository
+   variable and is empty until it is set (see "Turning on Sign in with Google"
+   below). It refuses a bundle that came out debug-signed.
 5. Uploads the bundle and its R8 mapping file to the `internal` track with
    release status `completed`, which makes it available to the track's testers
    at once.
@@ -135,6 +137,30 @@ one.
 Push to `main`, or **Actions → Release → Run workflow**. The run's summary
 shows the `versionCode` it built; the release then appears under **Internal
 testing** in Play Console, and testers get the update from the Play Store.
+
+## Turning on Sign in with Google
+
+Contributing signs in with Google, and release builds leave that off until the
+repository variable `TURNIP_GOOGLE_SERVER_CLIENT_ID` is set. Its value is the
+Google OAuth **web** client ID, the same one set as `turnip-farm`'s
+`GOOGLE_CLIENT_ID` (it ends in `.apps.googleusercontent.com`). A client ID
+isn't secret, so it's a variable, not a secret.
+
+Set it only when all of these hold, because the next build ships with sign-in
+on:
+
+- `turnip-farm` has `GOOGLE_CLIENT_ID` set to the same ID:
+  `https://turnip.hoie.kim/api/auth/web` shows it.
+- The Google Cloud project with that web client also has an **Android** OAuth
+  client for `com.hoiekim.turnip` with the SHA-1 of Play's app signing key
+  (Play Console, **Test and release → App integrity → Play app signing → Settings**).
+  Without it, Google refuses sign-in in every build Play delivers.
+- The privacy page and Play's Data safety form cover contributing.
+
+Then, in the repository, **Settings → Secrets and variables → Actions →
+Variables → New repository variable**: name `TURNIP_GOOGLE_SERVER_CLIENT_ID`,
+the ID as its value. The next run's log prints "Sign in with Google: on". To
+turn it off again, delete the variable; the next build ships without it.
 
 ## Store listing graphics
 
