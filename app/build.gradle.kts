@@ -101,6 +101,29 @@ val downloadPoseModel = tasks.register<DownloadPoseModel>("downloadPoseModel") {
 
 tasks.named("preBuild") { dependsOn(downloadPoseModel) }
 
+/**
+ * The Play listing's graphics (marketing/play-store/README.md) render the app's screens on the JVM with Paparazzi.
+ * It joins the build only when -Pturnip.playStoreGraphics is set, so the unit tests CI runs keep the plain-JVM
+ * classpath they are written for (docs/PORTING.md §6) and its renderer is never downloaded there.
+ */
+val playStoreGraphics: Boolean = providers.gradleProperty("turnip.playStoreGraphics").isPresent
+if (playStoreGraphics) apply(plugin = "app.cash.paparazzi")
+
+/**
+ * The versionCode of this build. Play keeps every versionCode it has been sent, so each upload needs a higher one: the
+ * release workflow derives it from its run number. Local builds, which never reach Play, stay at 1.
+ */
+val playVersionCode: Int = providers.gradleProperty("turnip.versionCode").map(String::toInt).getOrElse(1)
+
+/**
+ * The Play upload keystore, when -Pturnip.uploadKeystore names one. Its passwords and alias come from the environment
+ * (TURNIP_UPLOAD_STORE_PASSWORD, TURNIP_UPLOAD_KEY_ALIAS, TURNIP_UPLOAD_KEY_PASSWORD), never from a committed file.
+ */
+val uploadKeystore: File? = providers.gradleProperty("turnip.uploadKeystore").orNull?.let(::file)
+
+fun uploadSigningEnv(name: String): String = providers.environmentVariable(name).orNull
+    ?: throw GradleException("-Pturnip.uploadKeystore is set but $name is not")
+
 fun String.asBuildConfigString() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -115,9 +138,10 @@ android {
         // Android 10: scoped storage and MediaStore's pending-item writes, the floor everything here is built on.
         minSdk = 29
         targetSdk = 36
-        // versionName is the release, iOS's MARKETING_VERSION. versionCode is raised by hand before each Play upload:
-        // Play refuses a bundle whose versionCode it has already seen, and nothing here sets it.
-        versionCode = 1
+        // versionName is the release, iOS's MARKETING_VERSION. Play refuses a bundle whose versionCode it has already
+        // seen, so the release workflow (.github/workflows/release.yml) passes a fresh one per upload as
+        // -Pturnip.versionCode; a local build without it is 1.
+        versionCode = playVersionCode
         versionName = "1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -132,13 +156,25 @@ android {
         }
     }
 
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = uploadSigningEnv("TURNIP_UPLOAD_STORE_PASSWORD")
+                keyAlias = uploadSigningEnv("TURNIP_UPLOAD_KEY_ALIAS")
+                keyPassword = uploadSigningEnv("TURNIP_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Debug-signed so `./gradlew installRelease` works out of the box; a store build signs with its own key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Signed with the Play upload key when -Pturnip.uploadKeystore names one (the release workflow), and
+            // debug-signed otherwise, so `./gradlew installRelease` works out of the box.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -168,6 +204,10 @@ android {
                 val hostRoot = layout.buildDirectory.dir("tmp/jvmTestHost/${it.name}").get().asFile.absolutePath
                 it.systemProperty("turnip.jvmTestRoot", hostRoot)
                 it.doFirst { File(hostRoot).deleteRecursively() }
+                if (playStoreGraphics) {
+                    val graphics = rootProject.file("marketing/play-store").absolutePath
+                    it.systemProperty("turnip.playStoreGraphicsDir", graphics)
+                }
             }
         }
     }
@@ -184,6 +224,10 @@ android {
         // Fixtures both the JVM tests and the device tests use (the Swift test target shares them by being one target).
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")
+        if (playStoreGraphics) {
+            getByName("test").kotlin.directories.add("src/playStoreGraphics/java")
+            getByName("test").resources.directories.add("src/playStoreGraphics/resources")
+        }
     }
 
     packaging {

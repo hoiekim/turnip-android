@@ -106,6 +106,8 @@ Imports: every Swift type is module-wide, so a Kotlin file may wildcard-import a
 | `Info.plist` keys | `BuildConfig` fields (`TURNIP_FARM_ENDPOINT`, `TURNIP_MODEL_UPDATE_ENDPOINT`) |
 | iPhone Duo vertical bar / status corner | not ported: Android lays system bars out itself through window insets |
 | Liquid Glass / materials | translucent dark surfaces (`designsystem`) |
+| Xcode Cloud: archive each push to `main`, upload to App Store Connect, release to the TestFlight group | `.github/workflows/release.yml`: a signed release bundle for each push to `main`, uploaded to Play's internal testing track and rolled out to its testers ([`RELEASING.md`](RELEASING.md)) |
+| App Store screenshots (`marketing/app-store/`, the `ScreenshotHarness` scenes) | Play listing graphics (`marketing/play-store/`), the same scenes rendered on the JVM with Paparazzi |
 
 ## 5. UI
 

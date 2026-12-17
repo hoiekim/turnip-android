@@ -1,5 +1,6 @@
 package com.hoiekim.turnip.clipeditor
 
+import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -205,6 +206,9 @@ class PreviewFrames {
     private var views = 0
     private var isReleased = false
 
+    /** Set by [showStill]: the frames are one still, and no compositor is made to draw any others. */
+    private var isStill = false
+
     /** Frames drawn ahead of their refresh, in release order. */
     private val pending = ArrayDeque<PreviewCompositorFrame>()
 
@@ -233,7 +237,7 @@ class PreviewFrames {
      */
     fun register() {
         views += 1
-        if (compositor == null && !isReleased) {
+        if (compositor == null && !isReleased && !isStill) {
             val made = PreviewCompositor(
                 colorInfo = { player?.videoColorInfo },
                 presentationTime = { times.time(it) ?: player?.currentTime ?: 0.0 },
@@ -272,6 +276,15 @@ class PreviewFrames {
             due = pending.removeFirst()
         }
         due?.let(::show)
+    }
+
+    /**
+     * Shows [bitmap] as the frame at [time] from now on, with no player or compositor behind it: the Play listing's
+     * screenshots (marketing/play-store/) render the editor on the JVM, where nothing decodes video. Main thread.
+     */
+    internal fun showStill(bitmap: Bitmap, time: TimeInterval) {
+        isStill = true
+        show(PreviewCompositorFrame(bitmap, time, releaseNanos = 0, isToneMapped = false, image = null))
     }
 
     /** Lets go of the compositor and every frame, for good: the editor has closed. Main thread. */

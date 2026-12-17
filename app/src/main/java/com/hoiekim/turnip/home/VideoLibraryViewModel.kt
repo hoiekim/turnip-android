@@ -58,6 +58,8 @@ class VideoLibraryViewModel(
         PhotoAssetDeleter().delete(it)
     },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** The grid's thumbnails. Injected so the Play listing's screenshots can seed them without a media library. */
+    val thumbnails: ThumbnailLoader = ThumbnailLoader(),
 ) {
     /**
      * A tile tap in progress. [downloadProgress] is nil until the library reports the first download progress
@@ -181,8 +183,6 @@ class VideoLibraryViewModel(
      * (docs/PRIVACY.md). Bounded, because a take whose tile is never opened again is never removed.
      */
     private val partialPoses = mutableListOf<Pair<String, PartialPoseFrames>>()
-
-    val thumbnails = ThumbnailLoader()
 
     /** The camera's takes not in the library, which open on the same cover a tapped tile does. */
     val drafts: DraftStore by lazy { drafts ?: DraftStore.shared }

@@ -1,0 +1,143 @@
+name: Release
+
+# Builds a release App Bundle signed with the Play upload key and ships it to
+# Play's internal testing track, rolled out to that track's testers: the
+# counterpart of turnip-ios's Xcode Cloud workflow, which archives every push to
+# main, uploads it to App Store Connect and releases it to the TestFlight group.
+# The one-time Play Console and secrets setup is docs/RELEASING.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # One upload at a time, and never cancelled: a cancelled run can leave a
+  # bundle uploaded with its release unfinished.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  internal-testing:
+    # A manual run from another branch would ship that branch to testers.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      GRADLE_ARGS: --no-daemon --stacktrace
+      # Every upload needs a versionCode Play has not seen. The run number grows
+      # by one per run of this workflow; the offset keeps CI's codes above the
+      # ones uploaded by hand before this workflow existed (docs/RELEASING.md).
+      VERSION_CODE_OFFSET: 100
+
+    steps:
+      # Without the secrets (a fork, or a repository not set up yet) there is
+      # nothing to sign or upload with, so the job says so and stops green.
+      - name: Check for the release secrets
+        id: secrets
+        env:
+          KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          missing=
+          for name in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD SERVICE_ACCOUNT; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Release skipped::Play release secrets are not set (missing:$missing). See docs/RELEASING.md."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.enabled == 'true'
+
+      - name: Select JDK 21
+        if: steps.secrets.outputs.enabled == 'true'
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+
+      - name: Cache Gradle
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      # The release ships the MoveNet model inside the bundle, as turnip-ios's
+      # ci_post_clone.sh does, so a failed download fails the run here: a
+      # build without it cannot run pose analysis. downloadPoseModel only
+      # warns on failure, but moves the file into place only once its checksum
+      # matches, so the file being there is the verdict.
+      - name: Download the pose model
+        if: steps.secrets.outputs.enabled == 'true'
+        run: |
+          ./gradlew $GRADLE_ARGS downloadPoseModel
+          model=app/src/main/assets/models/movenet_multipose_lightning_float16.tflite
+          if [ ! -f "$model" ]; then
+            echo "::error::The pose model did not download; see the warning above."
+            exit 1
+          fi
+
+      # ci.yml gates the same commit in parallel; the unit tests run here too so
+      # a commit whose tests fail never reaches testers.
+      - name: Test
+        if: steps.secrets.outputs.enabled == 'true'
+        run: ./gradlew $GRADLE_ARGS testDebugUnitTest
+
+      - name: Build the signed bundle
+        if: steps.secrets.outputs.enabled == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          TURNIP_UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          TURNIP_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          TURNIP_UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          # The farm's GOOGLE_CLIENT_ID, a repository variable since it isn't
+          # secret. Unset, the bundle ships with Sign in with Google, and so
+          # contributing, unavailable (docs/RELEASING.md).
+          GOOGLE_SERVER_CLIENT_ID: ${{ vars.TURNIP_GOOGLE_SERVER_CLIENT_ID }}
+        run: |
+          keystore="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          version_code=$((VERSION_CODE_OFFSET + GITHUB_RUN_NUMBER))
+          echo "versionCode $version_code"
+          if [ -n "$GOOGLE_SERVER_CLIENT_ID" ]; then
+            echo "Sign in with Google: on, for $GOOGLE_SERVER_CLIENT_ID"
+          else
+            echo "Sign in with Google: off (TURNIP_GOOGLE_SERVER_CLIENT_ID is not set)"
+          fi
+          ./gradlew $GRADLE_ARGS bundleRelease \
+            -Pturnip.versionCode="$version_code" \
+            -Pturnip.uploadKeystore="$keystore" \
+            -Pturnip.googleServerClientId="$GOOGLE_SERVER_CLIENT_ID"
+          rm -f "$keystore"
+          # A bundle signed with the debug key would be refused by Play; fail
+          # here, with a readable reason, rather than at the upload.
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          signer=$(keytool -printcert -jarfile "$bundle")
+          if printf '%s' "$signer" | grep -q 'CN=Android Debug'; then
+            echo "::error::$bundle is debug-signed"
+            exit 1
+          fi
+
+      - name: Upload to the internal testing track
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.hoiekim.turnip
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          mappingFile: app/build/outputs/mapping/release/mapping.txt
+          track: internal
+          # Completed rolls the release out to the track's testers at once, the
+          # way Xcode Cloud releases a build to the TestFlight group.
+          status: completed

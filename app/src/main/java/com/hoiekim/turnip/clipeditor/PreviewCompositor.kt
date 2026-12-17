@@ -58,10 +58,11 @@ class PreviewCompositorFrame internal constructor(
     val time: TimeInterval,
     val releaseNanos: Long,
     val isToneMapped: Boolean,
-    private val image: Image,
+    /** The compositor's buffer behind [bitmap]; `null` for a still `PreviewFrames.showStill` holds. */
+    private val image: Image?,
 ) {
     fun close() {
-        image.close()
+        image?.close()
     }
 }
 
