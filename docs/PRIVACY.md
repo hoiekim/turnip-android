@@ -9,9 +9,9 @@ The plain-language policy for the Android app is authored in
 [`site/privacy.html`](../site/privacy.html) and published by the Deploy Pages
 workflow at <https://hoiekim.github.io/turnip-android/privacy.html>, the
 Privacy Policy URL in Google Play Console (with the site's `support.html` as
-its support page). It says what the Android app does today; keep it in sync
-with this doc when data handling changes, and update it before contribution is
-switched on (below). The iOS app's own policy is
+its support page). It describes the on-device app and the opt-in contribution,
+which a build offers once `turnip.googleServerClientId` is set; keep it in sync
+with this doc when data handling changes. The iOS app's own policy is
 <https://hoiekim.github.io/turnip-ios/privacy.html>; the App Store sections
 below are kept from the iOS notes this doc was ported from.
 
@@ -44,10 +44,31 @@ path's:
 - **Ads: none. App access: everything without an account. Target audience:
   13 and over** (an under-13 group would bring in the Families policy).
 
-**Before contribution ships on Android**, update `site/privacy.html` and the
-Data safety form: Sign in with Google hands the farm an ID token that carries
-the Google account's ID, name, email address and profile picture, and the
-contributed data is the same as iOS's (see "Contribution" below).
+**When contribution ships on Android** (a build with
+`turnip.googleServerClientId` set), `site/privacy.html` already describes it,
+and the Data safety form has to change first. Sign in with Google hands the
+farm an ID token that carries the Google account's ID, name, email address and
+profile picture URL. The farm keeps only `google:` plus an HMAC-SHA-256 of the
+account ID (`turnip-farm` `BACKEND_DESIGN.md` §1.2.31) and discards the rest
+unread. The contributed data is the same as iOS's (see "Contribution" below).
+The answers then:
+
+- **Collects data: yes. Encrypted in transit: yes. Account creation: OAuth**
+  (Sign in with Google). Deletion: in the app (Settings → Contribution →
+  Delete My Account) and at `https://turnip.hoie.kim/forget-me`, the Delete
+  account URL.
+- **Personal info → Name, Email address:** collected, processed ephemerally
+  (the farm discards them unread), optional, for app functionality, not
+  shared.
+- **Personal info → User IDs:** the farm's account ID, a keyed hash of the
+  Google account ID. Collected, optional, for app functionality, not shared.
+- **App activity → Other user-generated content:** pose keypoints, clip
+  windows, trick names with how each was given, and vocabulary suggestions.
+  Collected, optional, for app functionality, not shared.
+- The country the region check reads (the SIM's, the network's or the
+  locale's) goes with the agreement and each source registration. The farm
+  checks it in memory and doesn't store it, as with iOS's storefront, which
+  the App Store answers don't declare either.
 
 ## App Store "nutrition label" answers
 
