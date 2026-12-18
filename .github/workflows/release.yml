@@ -137,7 +137,7 @@ jobs:
           packageName: com.hoiekim.turnip
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           mappingFile: app/build/outputs/mapping/release/mapping.txt
-          track: internal
+          tracks: internal
           # Completed rolls the release out to the track's testers at once, the
           # way Xcode Cloud releases a build to the TestFlight group.
           status: completed
