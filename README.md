@@ -80,7 +80,7 @@ account that sends a named clip's pose keypoints and trick names to
 asks for access to your videos to show them, save the clips you export and
 delete a saved clip's video when you ask it to, and for camera and
 microphone access to record takes in the app. See the
-[privacy policy](https://hoiekim.github.io/turnip-android/privacy.html)
+[privacy policy](https://turnip.hoie.kim/privacy/android)
 (source: [`site/privacy.html`](site/privacy.html)) and the technical notes in
 [`docs/PRIVACY.md`](docs/PRIVACY.md).
 

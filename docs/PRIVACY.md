@@ -6,14 +6,18 @@ v1 is the fully on-device release; anything that changes with v2 (upload,
 accounts) is marked as such below.
 
 The plain-language policy for the Android app is authored in
-[`site/privacy.html`](../site/privacy.html) and published by the Deploy Pages
-workflow at <https://hoiekim.github.io/turnip-android/privacy.html>, the
-Privacy Policy URL in Google Play Console (with the site's `support.html` as
-its support page). It describes the on-device app and the opt-in contribution,
-which a build offers once `turnip.googleServerClientId` is set; keep it in sync
-with this doc when data handling changes. The iOS app's own policy is
-<https://hoiekim.github.io/turnip-ios/privacy.html>; the App Store sections
-below are kept from the iOS notes this doc was ported from.
+[`site/privacy.html`](../site/privacy.html) and served by turnip-farm at
+<https://turnip.hoie.kim/privacy/android>, which ports it verbatim in its
+`src/client/pages/PrivacyAndroid.tsx`. That URL is the Privacy Policy URL in
+Google Play Console and on the Google sign-in consent screen. The policy
+describes the on-device app and the opt-in contribution, which a build offers
+once `turnip.googleServerClientId` is set; when data handling changes, update
+it here, in `site/privacy.html` and in the farm's port together. The Deploy
+Pages workflow also publishes `site/` to GitHub Pages once Pages is turned on
+for this repository, but nothing links there. The iOS app's own policy is
+<https://hoiekim.github.io/turnip-ios/privacy.html>, also served at
+<https://turnip.hoie.kim/privacy>; the App Store sections below are kept from
+the iOS notes this doc was ported from.
 
 ## Google Play answers
 
