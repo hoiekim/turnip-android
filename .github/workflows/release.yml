@@ -73,20 +73,21 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      # The release ships the MoveNet model inside the bundle, as turnip-ios's
+      # The release ships the RTMPose-t artifacts inside the bundle, as turnip-ios's
       # ci_post_clone.sh does, so a failed download fails the run here: a
-      # build without it cannot run pose analysis. downloadPoseModel only
-      # warns on failure, but moves the file into place only once its checksum
-      # matches, so the file being there is the verdict.
-      - name: Download the pose model
+      # build without them cannot run pose analysis. downloadPoseModel only
+      # warns on failure, but moves each file into place only once its checksum
+      # matches, so all three files being there is the verdict.
+      - name: Download the pose models
         if: steps.secrets.outputs.enabled == 'true'
         run: |
           ./gradlew $GRADLE_ARGS downloadPoseModel
-          model=app/src/main/assets/models/movenet_multipose_lightning_float16.tflite
-          if [ ! -f "$model" ]; then
-            echo "::error::The pose model did not download; see the warning above."
-            exit 1
-          fi
+          for f in rtmdet_nano_person_fp16.tflite rtmpose_t_256x192_fp16.tflite calibration_rtmpose_t.json; do
+            if [ ! -f "app/src/main/assets/models/$f" ]; then
+              echo "::error::Pose model artifact $f did not download; see the warning above."
+              exit 1
+            fi
+          done
 
       # ci.yml gates the same commit in parallel; the unit tests run here too so
       # a commit whose tests fail never reaches testers.

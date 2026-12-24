@@ -109,10 +109,20 @@ class RTMPoseTests {
 
     @Test
     fun poseEngineLoaderAndRtmPoseShapeValidation() {
-        assertEquals(MoveNetMultiPoseModel.engineIdentifier, PoseEngineLoader.resolveEngineIdentifier(emptyMap()))
+        assertEquals(RTMPoseModel.engineIdentifier, PoseEngineLoader.resolveEngineIdentifier(emptyMap()))
         assertEquals(
             RTMPoseModel.engineIdentifier,
             PoseEngineLoader.resolveEngineIdentifier(mapOf("TURNIP_POSE_ENGINE" to "rtmpose-t")),
+        )
+        assertEquals(
+            MoveNetMultiPoseModel.engineIdentifier,
+            PoseEngineLoader.resolveEngineIdentifier(mapOf("TURNIP_POSE_ENGINE" to "movenet")),
+        )
+        assertEquals(
+            MoveNetMultiPoseModel.engineIdentifier,
+            PoseEngineLoader.resolveEngineIdentifier(
+                mapOf("TURNIP_POSE_ENGINE" to MoveNetMultiPoseModel.engineIdentifier),
+            ),
         )
 
         RTMPoseModel.validateShape(

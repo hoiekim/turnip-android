@@ -23,10 +23,10 @@ val modelUpdateEndpoint: String =
 val googleServerClientId: String = providers.gradleProperty("turnip.googleServerClientId").getOrElse("")
 
 /**
- * Fetches the MoveNet MultiPose Lightning model (Apache 2.0) into the app's assets and verifies its checksum, the
- * same file and checksum as turnip-ios's `Turnip/Models/README.md`. The 9.6 MB binary is never committed. The app
- * builds and runs without it, but nothing pose-related works, so a failed download warns instead of failing the
- * build. Skipped with `--offline` or `-Pturnip.skipModelDownload=true`.
+ * Fetches a pose-model artifact from the `hoiekim/turnip-ml` `pose-models-v1` GitHub Release into the app's assets
+ * and verifies its SHA-256 checksum, matching turnip-ios's `Turnip/Models/README.md` and `ci_scripts/ci_post_clone.sh`.
+ * Model binaries are never committed. The app builds and runs without them, but nothing pose-related works, so a failed
+ * download warns instead of failing the build. Skipped with `--offline` or `-Pturnip.skipModelDownload=true`.
  */
 abstract class DownloadPoseModel : DefaultTask() {
     @get:OutputFile
@@ -66,10 +66,10 @@ abstract class DownloadPoseModel : DefaultTask() {
             val actual = partial.sha256()
             check(actual == sha256.get()) { "checksum $actual, expected ${sha256.get()}" }
             partial.renameTo(file)
-            logger.lifecycle("Downloaded the pose model to $file")
+            logger.lifecycle("Downloaded pose model artifact to $file")
         } catch (e: Exception) {
             partial.delete()
-            logger.warn("Could not download the pose model (${e.message}). See README.md to fetch it by hand.")
+            logger.warn("Could not download ${file.name} (${e.message}). See README.md to fetch it by hand.")
         }
     }
 
@@ -86,17 +86,42 @@ abstract class DownloadPoseModel : DefaultTask() {
     }
 }
 
-val downloadPoseModel = tasks.register<DownloadPoseModel>("downloadPoseModel") {
+private const val poseModelsBaseUrl = "https://github.com/hoiekim/turnip-ml/releases/download/pose-models-v1"
+
+val skipModelDownload = providers.gradleProperty("turnip.skipModelDownload").map { it.toBoolean() }
+    .orElse(gradle.startParameter.isOffline)
+
+fun registerPoseArtifactTask(name: String, filename: String, sha256Hex: String) =
+    tasks.register<DownloadPoseModel>(name) {
+        group = "turnip"
+        description = "Fetches and verifies $filename into src/main/assets/models."
+        target.set(layout.projectDirectory.file("src/main/assets/models/$filename"))
+        url.set("$poseModelsBaseUrl/$filename")
+        sha256.set(sha256Hex)
+        skip.set(skipModelDownload)
+        outputs.upToDateWhen { target.get().asFile.exists() }
+    }
+
+val downloadRtmDetModel = registerPoseArtifactTask(
+    name = "downloadRtmDetModel",
+    filename = "rtmdet_nano_person_fp16.tflite",
+    sha256Hex = "0677087112339a07da318313724993433fa02b82d5dcf25ee5cbb4e32fa615fa",
+)
+val downloadRtmPoseModel = registerPoseArtifactTask(
+    name = "downloadRtmPoseModel",
+    filename = "rtmpose_t_256x192_fp16.tflite",
+    sha256Hex = "6367badd7ff3897ac5dea634896cedd0f24ef3bfbe6a360bc53b31b54cfc1a4f",
+)
+val downloadRtmPoseCalibration = registerPoseArtifactTask(
+    name = "downloadRtmPoseCalibration",
+    filename = "calibration_rtmpose_t.json",
+    sha256Hex = "d623e3e6c8f60fdda1895a929c77793b0c03a80e539ad64abebfaa061d0c235f",
+)
+
+val downloadPoseModel = tasks.register("downloadPoseModel") {
     group = "turnip"
-    description = "Fetches and verifies the MoveNet MultiPose Lightning model into src/main/assets/models."
-    target.set(layout.projectDirectory.file("src/main/assets/models/movenet_multipose_lightning_float16.tflite"))
-    url.set("https://tfhub.dev/google/lite-model/movenet/multipose/lightning/tflite/float16/1?lite-format=tflite")
-    sha256.set("d4489f89e6bd6777a8b9a1a16189832131f84ff90d82fae729e670b84d7948dd")
-    skip.set(
-        providers.gradleProperty("turnip.skipModelDownload").map { it.toBoolean() }
-            .orElse(gradle.startParameter.isOffline),
-    )
-    outputs.upToDateWhen { target.get().asFile.exists() }
+    description = "Fetches and verifies the RTMPose-t artifacts (pose-models-v1) into src/main/assets/models."
+    dependsOn(downloadRtmDetModel, downloadRtmPoseModel, downloadRtmPoseCalibration)
 }
 
 tasks.named("preBuild") { dependsOn(downloadPoseModel) }
