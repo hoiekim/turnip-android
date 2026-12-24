@@ -348,6 +348,7 @@ data class SourceRegistrationRequest(
     val sampleRate: Double,
     /** Filled in by [FarmClient.registerSource] as it sends; left out of the body when null. */
     val storefrontCountry: String? = null,
+    val poseEngine: String = com.hoiekim.turnip.pose.PoseEngineLoader.activeEngineIdentifier,
 ) {
     val keypointFormat: String = "tkp1"
 
@@ -357,6 +358,7 @@ data class SourceRegistrationRequest(
         put("frame_count", frameCount)
         put("sample_rate", jsonNumber(sampleRate))
         put("keypoint_format", keypointFormat)
+        put("pose_engine", poseEngine)
         if (storefrontCountry != null) put("storefront_country", storefrontCountry)
     }
 }
