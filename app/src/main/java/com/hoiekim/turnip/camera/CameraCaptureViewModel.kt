@@ -13,8 +13,9 @@ import com.hoiekim.turnip.livepose.LivePoseKeypointRotation
 import com.hoiekim.turnip.livepose.LivePoseLogger
 import com.hoiekim.turnip.livepose.LivePoseRecording
 import com.hoiekim.turnip.livepose.LivePoseSampleChannel
-import com.hoiekim.turnip.pose.MoveNetMultiPoseModel
 import com.hoiekim.turnip.pose.MultiPoseFrame
+import com.hoiekim.turnip.pose.PoseEngine
+import com.hoiekim.turnip.pose.PoseEngineLoader
 import com.hoiekim.turnip.pose.PoseKeypoint
 import com.hoiekim.turnip.pose.VideoFrameSampler
 import com.hoiekim.turnip.processing.DetectedClips
@@ -118,7 +119,7 @@ class CameraCaptureViewModel(
      */
     val rollRecorder: RollTrackRecorder = RollTrackRecorder(),
     private val rollTrackWriter: RollTrackWriter = MediaMuxerRollTrackWriter,
-    private val loadModel: suspend () -> MoveNetMultiPoseModel = { MoveNetMultiPoseModel.load() },
+    private val loadModel: suspend () -> PoseEngine = { PoseEngineLoader.load() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : RecordingDelegate, CameraSessionObserver {
@@ -208,7 +209,7 @@ class CameraCaptureViewModel(
      * Loaded once, when the camera first starts, and reused across recordings. Null until it loads, or if the bundled
      * model is missing; recordings made meanwhile skip live pose.
      */
-    private var poseModel: MoveNetMultiPoseModel? = null
+    private var poseModel: PoseEngine? = null
 
     /**
      * The consumer of the last stopped recording while it finishes scoring what was queued. Leaving the camera

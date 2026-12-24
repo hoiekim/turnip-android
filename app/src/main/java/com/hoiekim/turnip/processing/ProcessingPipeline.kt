@@ -695,9 +695,9 @@ class ProcessingPipeline(
         private val clipOrder: Comparator<ProcessedClip> =
             compareBy<ProcessedClip>({ it.window.startTime }, { it.personID ?: -1 })
 
-        /** Loads the bundled MoveNet MultiPose model once, then answers each frame with everyone it found. */
+        /** Loads the active pose engine once, then answers each frame with everyone it found. */
         private val defaultInference: InferenceFactory = {
-            val model = MoveNetMultiPoseModel.load()
+            val model = PoseEngineLoader.load()
             val infer: suspend (SampledFrame) -> List<DetectedPerson> = { frame ->
                 model.runInference(frame.pixelBuffer)
             }

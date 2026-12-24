@@ -41,7 +41,7 @@ class MoveNetMultiPoseModel private constructor(
     private val interpreter: Interpreter,
     /** The input size the interpreter's tensors are allocated for. */
     private var allocatedInputSize: CGSize,
-) {
+) : PoseEngine {
     private val mutex = Mutex()
 
     @Volatile
@@ -50,18 +50,21 @@ class MoveNetMultiPoseModel private constructor(
     /** Guarded by [mutex]. */
     private var isInterpreterClosed = false
 
+    override val engineIdentifier: String
+        get() = Companion.engineIdentifier
+
     /**
      * The preprocess step. Exposed so the live capture path can reduce frames to tensors on its own executor and only
      * take the model's lock for the interpreter run; the file path reaches it through `runInference(pixelBuffer)`.
      */
-    val inputPreparer = PoseInputPreparer(longSide = inputLongSide)
+    override val inputPreparer = PoseInputPreparer(longSide = inputLongSide)
 
     /**
      * Preprocesses under the model's lock, then infers. The file-based caller (`ProcessingPipeline`) holds a decoded
      * frame and nothing else is contending for the model, so paying the letterbox here costs it nothing over doing
      * it itself.
      */
-    suspend fun runInference(pixelBuffer: PixelBuffer): List<DetectedPerson> = locked {
+    override suspend fun runInference(pixelBuffer: PixelBuffer): List<DetectedPerson> = locked {
         infer(inputPreparer.prepare(pixelBuffer))
     }
 
@@ -70,13 +73,13 @@ class MoveNetMultiPoseModel private constructor(
      * consumer reads `PoseKeypoint.x/y` as frame fractions and nothing in the type system distinguishes converted
      * keypoints from unconverted ones.
      */
-    suspend fun runInference(input: PoseModelInput): List<DetectedPerson> = locked { infer(input) }
+    override suspend fun runInference(input: PoseModelInput): List<DetectedPerson> = locked { infer(input) }
 
     /**
      * Frees the interpreter. Safe to call while an inference is running: that call finishes and frees it on its way
      * out; any later call fails.
      */
-    fun close() {
+    override fun close() {
         isClosed = true
         closeIfIdle()
     }
@@ -122,6 +125,12 @@ class MoveNetMultiPoseModel private constructor(
          * footage.
          */
         const val inputLongSide = 384
+
+        /**
+         * Stable engine identifier matching `sources.pose_engine` on turnip-farm and `input_desc.pose_engine` in
+         * turnip-ml's model manifest.
+         */
+        const val engineIdentifier = "movenet-mp-lightning-$inputLongSide"
 
         /**
          * The output shape MultiPose reports, in the tensor's `[batch, people, values]` order. The load-time check
