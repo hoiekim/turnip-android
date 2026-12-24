@@ -28,14 +28,18 @@ Android Studio comes with.
    in the device menu.)
 3. Press **Run ▶**.
 
-That's all. The first build also downloads the MoveNet pose model (about
-10 MB, checksum-verified) into `app/src/main/assets/models/`, so it needs an internet
+That's all. The first build also downloads the RTMPose-t pose models and
+calibration table (about 9 MB total, checksum-verified from `turnip-ml`
+`pose-models-v1`) into `app/src/main/assets/models/`, so it needs an internet
 connection once. If that download fails (the build warns and carries on, but
-pose analysis won't work), fetch the file by hand and build again:
+pose analysis won't work), fetch the files by hand and build again:
 
 ```bash
-curl -L -o app/src/main/assets/models/movenet_multipose_lightning_float16.tflite \
-  "https://tfhub.dev/google/lite-model/movenet/multipose/lightning/tflite/float16/1?lite-format=tflite"
+BASE_URL="https://github.com/hoiekim/turnip-ml/releases/download/pose-models-v1"
+mkdir -p app/src/main/assets/models
+curl -fL -o app/src/main/assets/models/rtmdet_nano_person_fp16.tflite "$BASE_URL/rtmdet_nano_person_fp16.tflite"
+curl -fL -o app/src/main/assets/models/rtmpose_t_256x192_fp16.tflite "$BASE_URL/rtmpose_t_256x192_fp16.tflite"
+curl -fL -o app/src/main/assets/models/calibration_rtmpose_t.json "$BASE_URL/calibration_rtmpose_t.json"
 ```
 
 **From a terminal instead**, with the Android SDK installed (Android Studio

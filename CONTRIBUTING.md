@@ -21,12 +21,12 @@ port maps the iOS app onto Android.
 Setup:
 
 1. Open the repository in Android Studio, or run `./gradlew assembleDebug`.
-2. The first build downloads the MoveNet MultiPose model into
-   `app/src/main/assets/models/` (`downloadPoseModel`, wired before
-   `preBuild`; checksum-verified; not committed). Building offline or with
-   `-Pturnip.skipModelDownload=true` skips it: the app still builds and runs,
-   but nothing pose-related does — live pose on the camera and Processing's
-   analysis both need it.
+2. The first build downloads the RTMPose-t pose models and calibration table
+   (`pose-models-v1`) into `app/src/main/assets/models/` (`downloadPoseModel`,
+   wired before `preBuild`; checksum-verified; not committed). Building offline
+   or with `-Pturnip.skipModelDownload=true` skips them: the app still builds
+   and runs, but nothing pose-related does — live pose on the camera and
+   Processing's analysis both need them.
 3. `./gradlew installDebug` with a device or emulator connected.
 
 ### Build properties
@@ -39,7 +39,7 @@ needed for a working debug build.
 | `turnip.farmEndpoint` | `https://turnip.hoie.kim` | the `turnip-farm` base URL contribution talks to |
 | `turnip.modelUpdateEndpoint` | `https://turnip.hoie.kim` | where `ModelUpdates` checks for an OTA trick model |
 | `turnip.googleServerClientId` | empty | the Google OAuth **web** client ID the farm verifies ID tokens against; empty leaves Sign in with Google unavailable |
-| `turnip.skipModelDownload` | `false` | skip downloading the pose model |
+| `turnip.skipModelDownload` | `false` | skip downloading the pose models |
 
 Contribution's sign-in posts the Google ID token to `POST /api/auth/google`
 on the farm. The farm answers `404` there until its `GOOGLE_CLIENT_ID` is set
@@ -56,7 +56,7 @@ in `gradle/wrapper/gradle-wrapper.properties`.
 | GitHub Actions commit SHAs | `.github/workflows/` | Dependabot (`github-actions`, weekly) |
 | Libraries, plugins, Gradle | `gradle/libs.versions.toml`, wrapper properties | Dependabot (`gradle`, weekly) |
 | gitleaks and its archive checksums | `ci_scripts/install-gitleaks.sh` | by hand, below |
-| The MoveNet model and its checksum | `app/build.gradle.kts` (`downloadPoseModel`) | by hand |
+| The RTMPose-t models (`pose-models-v1`) and checksums | `app/build.gradle.kts` (`downloadPoseModel`) | by hand |
 
 Every bump arrives as an ordinary reviewable PR; nothing automerges.
 

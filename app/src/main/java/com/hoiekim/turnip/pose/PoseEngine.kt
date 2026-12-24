@@ -31,16 +31,16 @@ interface PoseEngine : AutoCloseable {
 /**
  * Loads the active on-device pose engine off the main thread.
  *
- * Defaults to MoveNet MultiPose Lightning; set `TURNIP_POSE_ENGINE=rtmpose-t` (or `rtmpose-t-256x192`) in the process
- * environment to run [RTMPoseModel].
+ * Defaults to RTMPose-t (`rtmpose-t-256x192`); set `TURNIP_POSE_ENGINE=movenet` (or `movenet-mp-lightning-384`) in
+ * the process environment to fall back to [MoveNetMultiPoseModel].
  */
 object PoseEngineLoader {
     const val environmentKey = "TURNIP_POSE_ENGINE"
 
     fun resolveEngineIdentifier(environment: Map<String, String> = System.getenv()): String =
         when (environment[environmentKey]?.lowercase()) {
-            "rtmpose", "rtmpose-t", RTMPoseModel.engineIdentifier -> RTMPoseModel.engineIdentifier
-            else -> MoveNetMultiPoseModel.engineIdentifier
+            "movenet", MoveNetMultiPoseModel.engineIdentifier -> MoveNetMultiPoseModel.engineIdentifier
+            else -> RTMPoseModel.engineIdentifier
         }
 
     val activeEngineIdentifier: String

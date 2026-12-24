@@ -19,10 +19,10 @@ jobs:
   build-and-test:
     runs-on: ubuntu-24.04
     env:
-      # CI never downloads the MoveNet model (tfhub.dev is a third party the
-      # gate should not depend on), the same as turnip-ios's CI: the app builds
-      # without it and the tests that need it are device tests, which CI
-      # compiles but does not run.
+      # CI never downloads the RTMPose-t pose models (GitHub Release assets are a
+      # network dependency the gate should not depend on), the same as turnip-ios's
+      # CI: the app builds without them and the tests that need them are device
+      # tests, which CI compiles but does not run.
       GRADLE_ARGS: --no-daemon --stacktrace -Pturnip.skipModelDownload=true
 
     steps:

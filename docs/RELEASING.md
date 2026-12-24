@@ -15,9 +15,10 @@ on pull requests, and a manual run from any branch but `main` is skipped.
 ## What the workflow does
 
 1. Checks that every release secret is set; otherwise stops with a notice.
-2. Downloads the MoveNet pose model (`downloadPoseModel`, which verifies its
-   checksum). A release without it cannot run pose analysis, so a failed
-   download fails the run (CI skips the model; a release must not).
+2. Downloads the RTMPose-t pose models and calibration table (`downloadPoseModel`,
+   which verifies each SHA-256 checksum). A release without them cannot run pose
+   analysis, so a failed download fails the run (CI skips the models; a release
+   must not).
 3. Runs the unit tests.
 4. Decodes the upload keystore into the runner's temporary directory and runs
    `./gradlew bundleRelease -Pturnip.versionCode=<code>

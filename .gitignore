@@ -9,8 +9,9 @@ captures/
 .cxx/
 .kotlin/
 
-# The pose model is a 9.6 MB binary the build fetches (app/build.gradle.kts, downloadPoseModel), never committed.
+# Bundled pose model binaries and calibration tables fetched by downloadPoseModel (app/build.gradle.kts), never committed.
 app/src/main/assets/models/*.tflite
+app/src/main/assets/models/calibration_*.json
 
 # Signing and API credential material.
 *.jks

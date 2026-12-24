@@ -292,6 +292,61 @@ class TrickModelLoadingTests {
         assertFalse(broken!!.artifactURL.exists())
     }
 
+    /**
+     * A pending staged model whose manifest does not admit the active pose engine is skipped without being discarded,
+     * so switching pose engines preserves it.
+     */
+    @Test
+    fun anIncompatiblePendingModelIsSkippedWithoutBeingDiscarded() = runTest {
+        val artifact = fixture("TrickDetectorSmoke.mlpackage.zip").readBytes()
+        val store = ModelUpdateStore(File(scratch, "ModelUpdates"))
+        val manifest = ModelUpdateManifest(
+            """
+            {
+              "version": "trick-v0.1-movenet",
+              "url": "https://example.test/model.zip",
+              "sha256": "${FarmManifestFixture.sha256Hex(artifact)}",
+              "input_desc": { "pose_engine": ["${MoveNetMultiPoseModel.engineIdentifier}"] }
+            }
+            """.trimIndent().encodeToByteArray(),
+        )
+        store.stage(artifact, manifest)
+        val pending = store.pendingModel()
+        assertNotNull(pending)
+
+        assertNull(TrickModelLoader(store, poseEngine = RTMPoseModel.engineIdentifier).model())
+        assertEquals(ModelVersion("trick-v0.1-movenet"), store.pendingModel()?.version)
+        assertTrue(pending!!.artifactURL.exists())
+
+        val loaded = TrickModelLoader(store, poseEngine = MoveNetMultiPoseModel.engineIdentifier).model()
+        assertEquals("trick-v0.1-movenet", loaded?.version)
+        assertEquals(ModelVersion("trick-v0.1-movenet"), store.activeModel()?.version)
+        assertNull(store.pendingModel())
+    }
+
+    /** An active staged model whose manifest does not admit the active pose engine is skipped rather than loaded. */
+    @Test
+    fun anIncompatibleActiveModelIsSkipped() = runTest {
+        val artifact = fixture("TrickDetectorSmoke.mlpackage.zip").readBytes()
+        val store = ModelUpdateStore(File(scratch, "ModelUpdates"))
+        val manifest = ModelUpdateManifest(
+            """
+            {
+              "version": "trick-v0.1-movenet",
+              "url": "https://example.test/model.zip",
+              "sha256": "${FarmManifestFixture.sha256Hex(artifact)}",
+              "input_desc": { "pose_engine": ["${MoveNetMultiPoseModel.engineIdentifier}"] }
+            }
+            """.trimIndent().encodeToByteArray(),
+        )
+        store.stage(artifact, manifest)
+        assertNotNull(TrickModelLoader(store, poseEngine = MoveNetMultiPoseModel.engineIdentifier).model())
+        assertEquals(ModelVersion("trick-v0.1-movenet"), store.activeModel()?.version)
+
+        assertNull(TrickModelLoader(store, poseEngine = RTMPoseModel.engineIdentifier).model())
+        assertEquals(ModelVersion("trick-v0.1-movenet"), store.activeModel()?.version)
+    }
+
     // MARK: - Proposals
 
     private fun frames(reference: Reference): List<MultiPoseFrame> = reference.pose.mapIndexed { index, row ->
