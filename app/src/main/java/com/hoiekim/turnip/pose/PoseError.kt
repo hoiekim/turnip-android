@@ -8,7 +8,7 @@ package com.hoiekim.turnip.pose
  */
 sealed class PoseError(message: String, cause: Throwable? = null) : Exception(message, cause) {
     data object ModelNotFound : PoseError(
-        "MoveNet MultiPose model not found. See Turnip/Models/README.md for download instructions.",
+        "Pose model files not found. See Turnip/Models/README.md for download instructions.",
     )
 
     data class VideoLoadFailed(val underlying: Throwable?) : PoseError(

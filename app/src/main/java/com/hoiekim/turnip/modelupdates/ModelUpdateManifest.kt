@@ -3,6 +3,11 @@ package com.hoiekim.turnip.modelupdates
 import com.hoiekim.turnip.foundation.*
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.net.URI
 
 /**
@@ -57,7 +62,7 @@ class ModelUpdateManifest(
         sha256 = fields.sha256
         byteSize = fields.byteSize
         minClientVersion = fields.minClientVersion
-        poseEngines = fields.inputDesc?.poseEngine
+        poseEngines = parsePoseEngines(fields.inputDesc)
     }
 
     /**
@@ -92,6 +97,21 @@ class ModelUpdateManifest(
     }
 
     private companion object {
+        /** Extracts `pose_engine` from `input_desc`, whether served as a JSON object or a JSONB string. */
+        fun parsePoseEngines(inputDesc: JsonElement?): List<String>? {
+            val obj = when (inputDesc) {
+                is JsonObject -> inputDesc
+                is JsonPrimitive -> if (inputDesc.isString) {
+                    runCatching { TurnipJson.parseToJsonElement(inputDesc.content) as? JsonObject }.getOrNull()
+                } else {
+                    null
+                }
+                else -> null
+            } ?: return null
+            val array = obj["pose_engine"] as? JsonArray ?: return null
+            return array.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.contentOrNull }
+        }
+
         /** Each dot-separated part as a number (Swift's 64-bit `Int`), or `null` when any part isn't all ASCII digits. */
         fun numericComponents(version: String): List<Long>? {
             val parts = version.split(".")
@@ -109,10 +129,5 @@ private class ManifestFields(
     val sha256: String,
     @SerialName("byte_size") val byteSize: Int? = null,
     @SerialName("min_client_version") val minClientVersion: String? = null,
-    @SerialName("input_desc") val inputDesc: InputDesc? = null,
-) {
-    @Serializable
-    class InputDesc(
-        @SerialName("pose_engine") val poseEngine: List<String>? = null,
-    )
-}
+    @SerialName("input_desc") val inputDesc: JsonElement? = null,
+)
