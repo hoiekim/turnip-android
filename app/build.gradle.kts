@@ -86,7 +86,7 @@ abstract class DownloadPoseModel : DefaultTask() {
     }
 }
 
-private const val poseModelsBaseUrl = "https://github.com/hoiekim/turnip-ml/releases/download/pose-models-v1"
+private val poseModelsBaseUrl = "https://github.com/hoiekim/turnip-ml/releases/download/pose-models-v1"
 
 val skipModelDownload = providers.gradleProperty("turnip.skipModelDownload").map { it.toBoolean() }
     .orElse(gradle.startParameter.isOffline)
