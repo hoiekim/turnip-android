@@ -31,6 +31,8 @@ class ModelUpdateService<Client : ModelUpdateClient>(
     private val store: ModelUpdateStore,
     /** The app's `versionName` (iOS's `CFBundleShortVersionString`), held against each manifest's minimum. */
     private val clientVersion: String?,
+    /** The active pose engine identifier, held against `input_desc.pose_engine`. */
+    private val poseEngine: String = com.hoiekim.turnip.pose.PoseEngineLoader.activeEngineIdentifier,
 ) {
     /** The failure from the most recent check, or `null` when the last check succeeded or was a no-op. */
     @Volatile
@@ -103,6 +105,10 @@ class ModelUpdateService<Client : ModelUpdateClient>(
         if (!manifest.admits(clientVersion)) {
             // Contract §5: an app too old for the model skips it silently.
             logger.notice("Skipped trick model ${manifest.version.rawValue}: needs app ${manifest.minClientVersion ?: ""}")
+            return false
+        }
+        if (!manifest.admitsPoseEngine(poseEngine)) {
+            logger.notice("Skipped trick model ${manifest.version.rawValue}: incompatible with $poseEngine")
             return false
         }
         return true

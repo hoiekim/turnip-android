@@ -39,6 +39,9 @@ class ModelUpdateManifest(
     /** The oldest app version the model works with, as dotted numbers (`"0.2.0"`); `null` when it works with all. */
     val minClientVersion: String?
 
+    /** Pose engines the model was validated on (`input_desc.pose_engine`); `null` on pre-migration manifests. */
+    val poseEngines: List<String>?
+
     init {
         val fields = try {
             TurnipJson.decodeFromString(ManifestFields.serializer(), json.decodeToString(throwOnInvalidSequence = true))
@@ -54,6 +57,7 @@ class ModelUpdateManifest(
         sha256 = fields.sha256
         byteSize = fields.byteSize
         minClientVersion = fields.minClientVersion
+        poseEngines = fields.inputDesc?.poseEngine
     }
 
     /**
@@ -77,6 +81,16 @@ class ModelUpdateManifest(
         return true
     }
 
+    /**
+     * Whether this model was validated on [poseEngine] (`MODEL_CONTRACT.md` §1). When `input_desc.pose_engine` is
+     * absent (pre-migration manifests), any engine is admitted.
+     */
+    fun admitsPoseEngine(poseEngine: String): Boolean {
+        val allowed = poseEngines
+        if (allowed.isNullOrEmpty()) return true
+        return poseEngine in allowed
+    }
+
     private companion object {
         /** Each dot-separated part as a number (Swift's 64-bit `Int`), or `null` when any part isn't all ASCII digits. */
         fun numericComponents(version: String): List<Long>? {
@@ -95,4 +109,10 @@ private class ManifestFields(
     val sha256: String,
     @SerialName("byte_size") val byteSize: Int? = null,
     @SerialName("min_client_version") val minClientVersion: String? = null,
-)
+    @SerialName("input_desc") val inputDesc: InputDesc? = null,
+) {
+    @Serializable
+    class InputDesc(
+        @SerialName("pose_engine") val poseEngine: List<String>? = null,
+    )
+}
