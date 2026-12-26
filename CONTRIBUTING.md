@@ -175,7 +175,7 @@ style follows `.editorconfig` (ktlint's official style).
 named for the domain they own (`app`, `camera`, `clipeditor`, `cliplist`,
 `contribution`, `designsystem`, `drafts`, `foundation`, `home`, `livepose`,
 `media`, `modelupdates`, `nameclips`, `personalization`, `photos`, `pose`,
-`processing`, `profile`, `settings`, `trickdetection`, `trickmodel`).
+`processing`, `profile`, `settings`, `spinach`, `trickdetection`, `trickmodel`).
 `ci_scripts/check-directory-list.sh` compares that list against the tree on
 every PR, so adding a package without naming it here fails CI.
 

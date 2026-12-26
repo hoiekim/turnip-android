@@ -262,7 +262,10 @@ fun RootTabView(modifier: Modifier = Modifier) {
     // Profile has a screen pushed, or the camera is up, that screen owns its own horizontal gestures — Processing
     // browses videos with one, Needs a name pages clips with one — and the pager would otherwise take every one of
     // them first.
-    val swipeEnabled = !viewModel.isPresentingDestination && profilePath.isEmpty() && !showsCamera
+    val swipeEnabled = !viewModel.isPresentingDestination &&
+        !viewModel.hasSpinachSelection &&
+        profilePath.isEmpty() &&
+        !showsCamera
 
     // Pages to `tab` the way a swipe does: a control that leads to another page plays the same slide the page swipe
     // plays (docs/UIUX.md, "A gesture and its button play one animation").
