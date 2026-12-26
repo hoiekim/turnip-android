@@ -28,8 +28,8 @@ class SpinachViewModelTests {
         val viewModel = SpinachViewModel(initialClips = listOf(first, second))
 
         viewModel.selectClip(second.id)
-        viewModel.trimStart(1.0)
-        viewModel.trimEnd(3.5)
+        assertEquals(1.0, viewModel.trimStart(1.0), 1e-6)
+        assertEquals(3.5, viewModel.trimEnd(3.5), 1e-6)
         viewModel.finishTrim()
 
         assertEquals(TrickWindow(0.0, 4.0), viewModel.clips[0].window)
@@ -46,8 +46,8 @@ class SpinachViewModelTests {
         val viewModel = SpinachViewModel(initialClips = listOf(shortClip, mediumClip, longClip))
 
         viewModel.setRangeScope(SpinachRangeScope.all)
-        viewModel.trimStart(0.5)
-        viewModel.trimEnd(3.0)
+        assertEquals(0.5, viewModel.trimStart(0.5), 1e-6)
+        assertEquals(3.0, viewModel.trimEnd(3.0), 1e-6)
         viewModel.finishTrim()
 
         assertEquals(0.5, viewModel.sharedWindow.startTime, 1e-6)

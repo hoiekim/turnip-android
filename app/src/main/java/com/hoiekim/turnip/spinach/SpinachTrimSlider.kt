@@ -63,8 +63,8 @@ fun SpinachTrimSlider(
     centerLabel: String,
     accentColor: Color,
     isTrimming: Boolean,
-    onTrimStart: (TimeInterval) -> Unit,
-    onTrimEnd: (TimeInterval) -> Unit,
+    onTrimStart: (TimeInterval) -> TimeInterval,
+    onTrimEnd: (TimeInterval) -> TimeInterval,
     onFinishTrim: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -110,8 +110,8 @@ private fun SpinachTrimTimeline(
     isTrimming: Boolean,
     drag: TrimSliderView.TimelineDrag?,
     onDragChange: (TrimSliderView.TimelineDrag?) -> Unit,
-    onTrimStart: (TimeInterval) -> Unit,
-    onTrimEnd: (TimeInterval) -> Unit,
+    onTrimStart: (TimeInterval) -> TimeInterval,
+    onTrimEnd: (TimeInterval) -> TimeInterval,
     onFinishTrim: () -> Unit,
 ) {
     val currentRange by rememberUpdatedState(range)
@@ -164,12 +164,12 @@ private fun SpinachTrimTimeline(
                             val startTime = dragStartTime
                             if (startTime == null) {
                                 val touched = TrimSliderView.time(location, timeline.range, timeline.width)
-                                if (timeline.handle == TrimSliderView.ActiveHandle.start) {
+                                // Capture the clamped post-jump time directly rather than reading `currentWindow`,
+                                // which still reflects the pre-jump composition snapshot until recomposition lands.
+                                dragStartTime = if (timeline.handle == TrimSliderView.ActiveHandle.start) {
                                     trimStart(touched)
-                                    dragStartTime = currentWindow.startTime
                                 } else {
                                     trimEnd(touched)
-                                    dragStartTime = currentWindow.endTime
                                 }
                                 dragStartTranslation = translation
                             } else {

@@ -331,15 +331,16 @@ class SpinachViewModel(
         }
     }
 
-    fun trimStart(newStart: TimeInterval) {
+    fun trimStart(newStart: TimeInterval): TimeInterval {
         beginTrimIfNeeded()
-        when (rangeScope) {
+        return when (rangeScope) {
             SpinachRangeScope.single -> {
-                val index = selectedClipIndex ?: return
+                val index = selectedClipIndex ?: return activeWindow.startTime
                 val updated = clips[index].trimmingStart(newStart)
                 clips = clips.toMutableList().apply { this[index] = this[index].copy(window = updated) }
                 playbackTime = updated.startTime
                 scrubFocusedClip(updated.startTime)
+                updated.startTime
             }
             SpinachRangeScope.all -> {
                 val maxDur = maxSourceDuration
@@ -350,19 +351,21 @@ class SpinachViewModel(
                 applySharedWindowToAllClips()
                 playbackTime = clampedStart
                 selectedClip?.let { scrubFocusedClip(it.window.startTime) }
+                clampedStart
             }
         }
     }
 
-    fun trimEnd(newEnd: TimeInterval) {
+    fun trimEnd(newEnd: TimeInterval): TimeInterval {
         beginTrimIfNeeded()
-        when (rangeScope) {
+        return when (rangeScope) {
             SpinachRangeScope.single -> {
-                val index = selectedClipIndex ?: return
+                val index = selectedClipIndex ?: return activeWindow.endTime
                 val updated = clips[index].trimmingEnd(newEnd)
                 clips = clips.toMutableList().apply { this[index] = this[index].copy(window = updated) }
                 playbackTime = updated.endTime
                 scrubFocusedClip(updated.endTime)
+                updated.endTime
             }
             SpinachRangeScope.all -> {
                 val maxDur = maxSourceDuration
@@ -373,6 +376,7 @@ class SpinachViewModel(
                 applySharedWindowToAllClips()
                 playbackTime = clampedEnd
                 selectedClip?.let { scrubFocusedClip(it.window.endTime) }
+                clampedEnd
             }
         }
     }
