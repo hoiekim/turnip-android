@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.hoiekim.turnip.drafts.Draft
 import com.hoiekim.turnip.drafts.DraftAnalysis
 import com.hoiekim.turnip.drafts.DraftStore
+import com.hoiekim.turnip.foundation.CGSize
 import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.media.SelectedVideo
 import com.hoiekim.turnip.photos.MediaAsset
@@ -24,6 +25,9 @@ import com.hoiekim.turnip.processing.BrowseSwipe
 import com.hoiekim.turnip.processing.DetectedClips
 import com.hoiekim.turnip.processing.PartialPoseFrames
 import com.hoiekim.turnip.processing.VideoTrashOutcome
+import com.hoiekim.turnip.spinach.SpinachResolutionProgress
+import com.hoiekim.turnip.spinach.SpinachSession
+import com.hoiekim.turnip.spinach.SpinachSourceClip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -33,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.Collator
 
 /**
@@ -135,6 +140,24 @@ class VideoLibraryViewModel(
 
     var errorMessage: String? by mutableStateOf(null)
 
+    private var galleryModeState: GalleryMode by mutableStateOf(GalleryMode.turnip)
+
+    /** Active mode in the Gallery tab: Turnip (single-video clip creation) or Spinach (multi-video patching). */
+    val galleryMode: GalleryMode
+        get() = galleryModeState
+
+    /** Ordered asset identifiers selected in Spinach mode, preserving tap order for the patched sequence. */
+    var selectedSpinachIdentifiers: List<String> by mutableStateOf(emptyList())
+        private set
+
+    /** Non-null while selected Spinach videos are resolving from the library. */
+    var spinachResolution: SpinachResolutionProgress? by mutableStateOf(null)
+        private set
+
+    /** Active resolved Spinach editing session presented over Home. */
+    var spinachSession: SpinachSession? by mutableStateOf(null)
+        private set
+
     private var pathState: List<SelectedVideo> by mutableStateOf(emptyList())
 
     /**
@@ -168,12 +191,19 @@ class VideoLibraryViewModel(
 
     /**
      * Whether Home is showing (or about to show) its expanded destination — [path] non-empty once a video has
-     * resolved, [resolution] non-nil from the moment a tap/browse starts resolving one. `RootTabView` reads this
-     * (not `path.isEmpty()` alone) to gate the page pager and floating tab bar: the expansion's flight starts
-     * immediately on tap, before [path] has anything in it, and the pager must already be locked out by then.
+     * resolved, [resolution] non-nil from the moment a tap/browse starts resolving one, or a Spinach patch session /
+     * resolution is active. `RootTabView` reads this to gate the page pager and floating tab bar.
      */
     val isPresentingDestination: Boolean
-        get() = path.isNotEmpty() || resolution != null
+        get() = path.isNotEmpty() || resolution != null || spinachSession != null || spinachResolution != null
+
+    /** Whether Spinach mode currently has one or more selected videos, replacing the floating tab bar. */
+    val hasSpinachSelection: Boolean
+        get() = galleryMode == GalleryMode.spinach && selectedSpinachIdentifiers.isNotEmpty()
+
+    /** Spinach patching requires at least two selected videos to stitch together. */
+    val canStartSpinachPatch: Boolean
+        get() = selectedSpinachIdentifiers.size >= 2 && spinachResolution == null
 
     /**
      * Pose frames the camera scored for takes it did not cover end to end, newest last, keyed by asset. Every
@@ -190,6 +220,7 @@ class VideoLibraryViewModel(
     private var fetchResult: MediaFetchResult? = null
     private var changeForwarder: PhotoLibraryChangeForwarder? = null
     private var resolveTask: Job? = null
+    private var spinachResolveTask: Job? = null
 
     /** What the iOS `deinit` does: stops observing the library, and ends this model's work. */
     fun close() {
@@ -582,6 +613,174 @@ class VideoLibraryViewModel(
             }
         }
         return true
+    }
+
+    // MARK: - Spinach
+
+    /** Switches between Turnip (single-video clip creation) and Spinach (multi-video patching). */
+    fun toggleGalleryMode() {
+        setGalleryMode(galleryMode.toggled)
+    }
+
+    /** Sets the active gallery mode, cancelling in-flight work and clearing selection when leaving Spinach. */
+    fun setGalleryMode(mode: GalleryMode) {
+        if (mode == galleryModeState) return
+        if (mode == GalleryMode.spinach) {
+            cancelSelection()
+        } else {
+            cancelSpinachResolution()
+            selectedSpinachIdentifiers = emptyList()
+        }
+        galleryModeState = mode
+    }
+
+    /** Toggles selection of a video identifier in Spinach mode, preserving tap order for the patched sequence. */
+    fun toggleSpinachSelection(identifier: String) {
+        if (galleryMode != GalleryMode.spinach || spinachResolution != null) return
+        selectedSpinachIdentifiers = if (identifier in selectedSpinachIdentifiers) {
+            selectedSpinachIdentifiers.filterNot { it == identifier }
+        } else {
+            selectedSpinachIdentifiers + identifier
+        }
+    }
+
+    /** 1-based sequence badge number for [identifier], or `null` when not selected. */
+    fun spinachSelectionOrder(identifier: String): Int? {
+        val index = selectedSpinachIdentifiers.indexOf(identifier)
+        return if (index >= 0) index + 1 else null
+    }
+
+    /** Clears all selected videos in Spinach mode. */
+    fun clearSpinachSelection() {
+        cancelSpinachResolution()
+        selectedSpinachIdentifiers = emptyList()
+    }
+
+    /** Cancels an in-flight multi-video Spinach resolution. */
+    fun cancelSpinachResolution() {
+        spinachResolveTask?.cancel()
+        spinachResolveTask = null
+        spinachResolution = null
+    }
+
+    /** Resolves all selected videos in order via [PhotoVideoResolver] and opens [SpinachSession]. */
+    fun startSpinachPatch() {
+        if (!canStartSpinachPatch) return
+        val requestedIds = selectedSpinachIdentifiers
+        errorMessage = null
+        spinachResolution = SpinachResolutionProgress(currentIndex = 0, totalCount = requestedIds.size)
+        spinachResolveTask = scope.launch {
+            val resolved = mutableListOf<SpinachSourceClip>()
+            try {
+                val orderedAssets = resolveSelectedAssets(requestedIds)
+                if (orderedAssets.size < 2) {
+                    errorMessage = "Select at least two available videos to patch together."
+                    return@launch
+                }
+                for ((index, asset) in orderedAssets.withIndex()) {
+                    if (!isActive) throw CancellationException()
+                    spinachResolution = SpinachResolutionProgress(
+                        currentIndex = index,
+                        totalCount = orderedAssets.size,
+                    )
+                    val uri = resolver.resolve(asset) { progress ->
+                        scope.launch {
+                            val current = spinachResolution ?: return@launch
+                            if (current.currentIndex != index) return@launch
+                            if (current.phase == ResolutionProgress.Exporting &&
+                                progress is ResolutionProgress.Downloading
+                            ) {
+                                return@launch
+                            }
+                            spinachResolution = current.copy(phase = progress)
+                        }
+                    }
+                    if (!isActive) {
+                        PhotoVideoResolver.deleteTemporaryExport(uri)
+                        throw CancellationException()
+                    }
+                    val avAsset = AVURLAsset(uri)
+                    resolved += makeSpinachSourceClip(asset, avAsset)
+                }
+                if (!isActive) {
+                    for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                    return@launch
+                }
+                spinachSession = SpinachSession(sources = resolved.toList())
+            } catch (_: CancellationException) {
+                for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+            } catch (error: Exception) {
+                for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                errorMessage = describe(error)
+            } finally {
+                spinachResolution = null
+                spinachResolveTask = null
+            }
+        }
+    }
+
+    /** Closes the active Spinach session and cleans up any temporary composition exports. */
+    fun dismissSpinachSession(clearSelection: Boolean = false) {
+        spinachSession?.sources?.forEach { source ->
+            PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+        }
+        spinachSession = null
+        if (clearSelection) {
+            selectedSpinachIdentifiers = emptyList()
+        }
+    }
+
+    private suspend fun resolveSelectedAssets(identifiers: List<String>): List<MediaAsset> {
+        val byId = videos.associateBy { it.localIdentifier }.toMutableMap()
+        val missing = identifiers.filter { it !in byId }
+        if (missing.isNotEmpty()) {
+            val fetched = withContext(Dispatchers.IO) { library.fetchAssets(missing) }
+            for (index in 0 until fetched.count) {
+                val asset = fetched.objectAt(index)
+                byId[asset.localIdentifier] = asset
+            }
+        }
+        return identifiers.mapNotNull { byId[it] }
+    }
+
+    private suspend fun makeSpinachSourceClip(asset: MediaAsset, avAsset: AVURLAsset): SpinachSourceClip {
+        val fallbackDuration = asset.duration
+        val loadedDuration = try {
+            avAsset.loadDuration().seconds
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            fallbackDuration
+        }
+        val duration = if (loadedDuration.isFinite() && loadedDuration > 0.0) loadedDuration else fallbackDuration
+        var displaySize = CGSize(asset.pixelWidth.toDouble(), asset.pixelHeight.toDouble())
+        try {
+            val videoTrack = avAsset.loadVideoTrack()
+            if (videoTrack != null) {
+                val computed = videoTrack.geometry.displayedSize
+                if (computed.width > 0.0 && computed.height > 0.0) {
+                    displaySize = computed
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep MediaStore dimensions.
+        }
+        val hasAudio = try {
+            avAsset.loadTracks("audio/").isNotEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            true
+        }
+        return SpinachSourceClip(
+            assetIdentifier = asset.localIdentifier,
+            asset = avAsset,
+            sourceDuration = duration,
+            displaySize = displaySize,
+            hasAudio = hasAudio,
+        )
     }
 
     companion object {

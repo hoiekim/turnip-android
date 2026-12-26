@@ -138,6 +138,8 @@ import com.hoiekim.turnip.processing.ProcessingView
 import com.hoiekim.turnip.processing.VideoPoseArchive
 import com.hoiekim.turnip.processing.VideoTrash
 import com.hoiekim.turnip.settings.TurnipSettingsStore
+import com.hoiekim.turnip.spinach.SpinachSelectionBar
+import com.hoiekim.turnip.spinach.SpinachView
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -214,7 +216,7 @@ fun HomeView(
                         .fillMaxSize()
                         .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
                 ) {
-                    HomeHeader()
+                    GalleryModeHeader(mode = viewModel.galleryMode, onToggle = viewModel::toggleGalleryMode)
                     PhotosAccessDeniedView(restricted = authorization.restricted, modifier = Modifier.weight(1f))
                 }
                 PhotoLibraryAuthorization.Authorized, PhotoLibraryAuthorization.Limited -> VideoGalleryView(
@@ -222,9 +224,14 @@ fun HomeView(
                     hiddenAssetIdentifier = presentationSlot
                         ?.takeIf { hidesSourceTile }
                         ?.let { currentIdentifier(viewModel, it) },
-                    isCovered = presentationSlot != null,
+                    isCovered = presentationSlot != null || viewModel.spinachSession != null,
                     onCameraTapped = openCamera,
                     onTileTapped = onTileTapped@{ asset, thumbnail ->
+                        if (viewModel.galleryMode == GalleryMode.spinach) {
+                            if (thumbnail != null) tileThumbnails[asset.localIdentifier] = thumbnail
+                            viewModel.toggleSpinachSelection(asset.localIdentifier)
+                            return@onTileTapped
+                        }
                         // A second tap before the cover is up must not replace the slot that's already presenting.
                         if (presentationSlot != null) return@onTileTapped
                         // A grid tap always lands on Processing once resolved, so it's always worth an aspect-ratio
@@ -271,6 +278,20 @@ fun HomeView(
                     // The cover's own dismissal (its reverse flight's final step) only clears the slot, the thing it's
                     // bound to; the `presentationSlot` change below cleans up the rest of the selection behind it.
                     onDismiss = { SystemTransition.dismiss { presentationSlot = null } },
+                )
+            }
+        }
+    }
+
+    viewModel.spinachSession?.let { session ->
+        key(session.id) {
+            FullScreenCover {
+                SpinachView(
+                    session = session,
+                    initialThumbnails = tileThumbnails,
+                    onDismiss = { saved ->
+                        viewModel.dismissSpinachSession(clearSelection = saved)
+                    },
                 )
             }
         }
@@ -903,12 +924,18 @@ fun VideoGalleryView(
     val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val isLimited = viewModel.authorization == PhotoLibraryAuthorization.Limited
     val resolution = viewModel.resolution
-    val showsResolutionBanner = !isCovered && resolution != null
+    val spinachResolution = viewModel.spinachResolution
+    val showsSpinachBar = !isCovered && (viewModel.hasSpinachSelection || spinachResolution != null)
+    val showsResolutionBanner = !isCovered && !showsSpinachBar && resolution != null
     var topBannerHeight by remember { mutableStateOf(0.dp) }
     var bottomBannerHeight by remember { mutableStateOf(0.dp) }
     val insets = PaddingValues(
         top = if (isLimited) max(topBannerHeight, statusBarTop) else statusBarTop,
-        bottom = if (showsResolutionBanner) max(bottomBannerHeight, navigationBarBottom) else navigationBarBottom,
+        bottom = if (showsResolutionBanner || showsSpinachBar) {
+            max(bottomBannerHeight, navigationBarBottom)
+        } else {
+            navigationBarBottom
+        },
     )
 
     // The identifier the grid last recentered on, so the recentering below can tell a tap's own initial resolve (skip
@@ -937,7 +964,7 @@ fun VideoGalleryView(
         if (!viewModel.hasLoaded) {
             // Not yet the same thing as "no videos" — the first fetch hasn't run.
             Column(Modifier.fillMaxSize().padding(insets)) {
-                HomeHeader()
+                GalleryModeHeader(mode = viewModel.galleryMode, onToggle = viewModel::toggleGalleryMode)
                 Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { HomeSpinner() }
             }
         } else {
@@ -948,7 +975,7 @@ fun VideoGalleryView(
                     columns = GalleryGrid.columnCount(maxWidth.value.toDouble()),
                     hasDrafts = hasDrafts,
                     hiddenAssetIdentifier = hiddenAssetIdentifier,
-                    isDisabled = viewModel.resolution != null && !isCovered,
+                    isDisabled = (viewModel.resolution != null || viewModel.spinachResolution != null) && !isCovered,
                     insets = insets,
                     gridState = gridState,
                     onCameraTapped = onCameraTapped,
@@ -967,7 +994,20 @@ fun VideoGalleryView(
                     .onSizeChanged { topBannerHeight = with(density) { it.height.toDp() } },
             )
         }
-        if (showsResolutionBanner && resolution != null) {
+        if (showsSpinachBar) {
+            SpinachSelectionBar(
+                selectedCount = viewModel.selectedSpinachIdentifiers.size,
+                canPatch = viewModel.canStartSpinachPatch,
+                resolution = spinachResolution,
+                bottomInset = navigationBarBottom,
+                onClear = viewModel::clearSpinachSelection,
+                onPatch = viewModel::startSpinachPatch,
+                onCancelResolution = viewModel::cancelSpinachResolution,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { bottomBannerHeight = with(density) { it.height.toDp() } },
+            )
+        } else if (resolution != null && showsResolutionBanner) {
             ResolutionBanner(
                 resolution = resolution,
                 cancel = viewModel::cancelSelection,
@@ -1008,7 +1048,8 @@ private fun GalleryGridContent(
     val thumbnailCache = remember { HashMap<String, Bitmap>() }
     val reportFrame = LocalVideoTileFrameReporter.current
     // Nothing when the tab bar sits in the vertical bar beside the page instead.
-    val clearsTabBar = !LocalRootControlsInVerticalBar.current
+    val clearsTabBar = !LocalRootControlsInVerticalBar.current && !viewModel.hasSpinachSelection
+    val isSpinach = viewModel.galleryMode == GalleryMode.spinach
     val videos = viewModel.videos
     // "1 video" / "N videos", announced on entering the grid: a TalkBack user otherwise has no sense of how many
     // videos they're swiping through.
@@ -1030,9 +1071,27 @@ private fun GalleryGridContent(
     ) {
         // The header is scroll content, not chrome: it leads the grid and leaves the screen with the first row.
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-            HomeHeader(Modifier.padding(bottom = GALLERY_SECTION_SPACING))
+            GalleryModeHeader(
+                mode = viewModel.galleryMode,
+                onToggle = viewModel::toggleGalleryMode,
+                modifier = Modifier.padding(bottom = GALLERY_SECTION_SPACING),
+            )
         }
-        if (hasDrafts) {
+        if (isSpinach && viewModel.selectedSpinachIdentifiers.isEmpty() && videos.isNotEmpty()) {
+            item(key = "spinach-hint", span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
+                Text(
+                    text = "Select videos to patch together",
+                    style = TurnipTheme.typography.footnote,
+                    color = TurnipTheme.colors.secondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 4.dp)
+                        .testTag("spinach-selection-hint"),
+                )
+            }
+        }
+        if (!isSpinach && hasDrafts) {
             item(key = "drafts", span = { GridItemSpan(maxLineSpan) }, contentType = "drafts") {
                 DraftsSection(
                     drafts = viewModel.drafts,
@@ -1045,10 +1104,12 @@ private fun GalleryGridContent(
                 )
             }
         }
-        item(key = "camera", contentType = "camera") {
-            // Disabled while a tapped video resolves, like the video tiles: the cover that resolve opens would land
-            // over the camera.
-            GalleryCameraTile(action = onCameraTapped, enabled = !isDisabled)
+        if (!isSpinach) {
+            item(key = "camera", contentType = "camera") {
+                // Disabled while a tapped video resolves, like the video tiles: the cover that resolve opens would land
+                // over the camera.
+                GalleryCameraTile(action = onCameraTapped, enabled = !isDisabled)
+            }
         }
         itemsIndexed(
             videos,
@@ -1061,6 +1122,7 @@ private fun GalleryGridContent(
                 viewModel = viewModel,
                 isHidden = asset.localIdentifier == hiddenAssetIdentifier,
                 isDisabled = isDisabled,
+                isSpinach = isSpinach,
                 reportFrame = reportFrame,
                 onTapped = { onTileTapped(asset, thumbnailCache[asset.localIdentifier]) },
                 onImageLoaded = { image ->
@@ -1091,6 +1153,7 @@ private fun GalleryVideoTile(
     viewModel: VideoLibraryViewModel,
     isHidden: Boolean,
     isDisabled: Boolean,
+    isSpinach: Boolean,
     reportFrame: (String, CGRect?) -> Unit,
     onTapped: () -> Unit,
     onImageLoaded: (Bitmap) -> Unit,
@@ -1108,6 +1171,8 @@ private fun GalleryVideoTile(
         isResolving = viewModel.isResolving(asset),
         downloadProgress = viewModel.downloadProgress(asset),
         onImageLoaded = { image -> if (image != null) onImageLoaded(image) },
+        showsSelectionBadge = isSpinach,
+        selectionOrder = if (isSpinach) viewModel.spinachSelectionOrder(identifier) else null,
         modifier = Modifier
             .alpha(if (isHidden) 0f else 1f)
             .onNonZeroFrameChange { reportFrame(identifier, it) }

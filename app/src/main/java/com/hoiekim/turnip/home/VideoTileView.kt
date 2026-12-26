@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +61,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+
+private val SPINACH_TILE_GREEN = Color(0xFF30D158)
 
 /**
  * One square cell in the Home grid: cached thumbnail, duration badge, and — while this tile's video is being fetched
@@ -82,6 +87,8 @@ fun VideoTileView(
     downloadProgress: Double?,
     modifier: Modifier = Modifier,
     onImageLoaded: ((Bitmap?) -> Unit)? = null,
+    showsSelectionBadge: Boolean = false,
+    selectionOrder: Int? = null,
 ) {
     val state = remember(asset.localIdentifier) { VideoTileView.ThumbnailState() }
     val reportImage by rememberUpdatedState(onImageLoaded)
@@ -89,6 +96,7 @@ fun VideoTileView(
         spokenDuration = VideoDurationFormatter.accessibilityString(asset.duration),
         creationDate = asset.creationDate,
         isResolving = isResolving,
+        selectionOrder = selectionOrder,
     )
     BoxWithConstraints(
         modifier
@@ -96,6 +104,9 @@ fun VideoTileView(
             .clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
+                if (showsSelectionBadge) {
+                    selected = selectionOrder != null
+                }
                 // Stable identifier for UI tests. The library's `localIdentifier` is stable per asset, so the
                 // identifier survives edits.
                 testTag = "video-tile-${asset.localIdentifier}"
@@ -145,8 +156,44 @@ fun VideoTileView(
             text = VideoDurationFormatter.string(asset.duration),
             modifier = Modifier.align(Alignment.BottomEnd),
         )
+        if (selectionOrder != null) {
+            Box(Modifier.fillMaxSize().border(3.dp, SPINACH_TILE_GREEN))
+        }
+        if (showsSelectionBadge) {
+            SpinachSelectionBadge(
+                selectionOrder = selectionOrder,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
         if (isResolving) {
             ResolvingOverlay(downloadProgress)
+        }
+    }
+}
+
+@Composable
+private fun SpinachSelectionBadge(selectionOrder: Int?, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(6.dp)
+            .size(24.dp)
+            .then(
+                if (selectionOrder != null) {
+                    Modifier.background(SPINACH_TILE_GREEN, CircleShape)
+                } else {
+                    Modifier
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selectionOrder != null) {
+            Text(
+                text = selectionOrder.toString(),
+                style = TurnipTheme.typography.caption.weight(FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+                color = Color.Black,
+            )
         }
     }
 }
@@ -266,22 +313,25 @@ object VideoTileView {
         isResolving: Boolean,
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
+        selectionOrder: Int? = null,
     ): String {
-        if (creationDate != null) {
+        val base = if (creationDate != null) {
             // The abbreviated date with the short time, as `formatted(date: .abbreviated, time: .shortened)`.
             val dateString = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
                 .withLocale(locale)
                 .withZone(zone)
                 .format(creationDate)
             if (isResolving) {
-                return "Video, $spokenDuration, $dateString, loading"
+                "Video, $spokenDuration, $dateString, loading"
+            } else {
+                "Video, $spokenDuration, $dateString"
             }
-            return "Video, $spokenDuration, $dateString"
+        } else if (isResolving) {
+            "Video, $spokenDuration, loading"
+        } else {
+            "Video, $spokenDuration"
         }
-        if (isResolving) {
-            return "Video, $spokenDuration, loading"
-        }
-        return "Video, $spokenDuration"
+        return if (selectionOrder != null) "$base, selected $selectionOrder" else base
     }
 
     // MARK: - Thumbnail loading
