@@ -931,7 +931,7 @@ fun VideoGalleryView(
     var topBannerHeight by remember { mutableStateOf(0.dp) }
     var bottomBannerHeight by remember { mutableStateOf(0.dp) }
     val insets = PaddingValues(
-        top = if (isLimited) max(topBannerHeight, statusBarTop) else statusBarTop,
+        top = statusBarTop + if (isLimited) topBannerHeight else 0.dp,
         bottom = if (showsResolutionBanner || showsSpinachBar) {
             max(bottomBannerHeight, navigationBarBottom)
         } else {
@@ -989,9 +989,9 @@ fun VideoGalleryView(
         if (isLimited) {
             LimitedAccessBanner(
                 selectMore = viewModel::presentLimitedLibraryPicker,
-                topInset = statusBarTop,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .padding(top = statusBarTop + ScreenHeaderMetrics.itemRowHeight)
                     .onSizeChanged { topBannerHeight = with(density) { it.height.toDp() } },
             )
         }
@@ -1232,13 +1232,11 @@ private suspend fun LazyGridState.scrollToCentered(index: Int) {
 private val BarBackground: Color get() = SurfaceMaterial.thin.fill
 
 @Composable
-private fun LimitedAccessBanner(selectMore: () -> Unit, topInset: Dp, modifier: Modifier = Modifier) {
+private fun LimitedAccessBanner(selectMore: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            // The bar's material reaches up under the status bar, as a SwiftUI background does into the safe area.
             .background(BarBackground)
-            .padding(top = topInset)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("limited-access-banner"),
         verticalAlignment = Alignment.CenterVertically,
