@@ -265,7 +265,7 @@ class PlayStoreGraphics {
     @Composable
     private fun HomeScene() {
         val viewModel = remember { homeLibrary() }
-        HomeNavigationBar(viewModel = viewModel, showSettings = {}, isScrolled = false) {
+        HomeNavigationBar(viewModel = viewModel, showSettings = {}, isScrolled = false, showsModeToggle = true) {
             VideoGalleryView(
                 viewModel = viewModel,
                 hiddenAssetIdentifier = null,

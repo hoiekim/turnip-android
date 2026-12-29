@@ -196,12 +196,13 @@ fun HomeView(
 
     val showsGrid = viewModel.authorization.canReadLibrary && viewModel.hasLoaded
     CompositionLocalProvider(LocalVideoTileFrameReporter provides reportTileFrame) {
-        // The wordmark is scroll content (`HomeHeader`), not a bar title, so it scrolls away with the tiles
-        // (docs/UIUX.md). `HomeNavigationBar` also places the filter and settings controls.
+        // `HomeNavigationBar` places the leading Turnip/Spinach mode toggle and the trailing filter and settings
+        // controls above the top gradient band.
         HomeNavigationBar(
             viewModel = viewModel,
             showSettings = openSettings,
             isScrolled = showsGrid && gridIsScrolled,
+            showsModeToggle = viewModel.authorization != PhotoLibraryAuthorization.NotDetermined,
             modifier = modifier
                 .fillMaxSize()
                 .background(TurnipTheme.colors.background),
@@ -216,7 +217,7 @@ fun HomeView(
                         .fillMaxSize()
                         .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
                 ) {
-                    GalleryModeHeader(mode = viewModel.galleryMode, onToggle = viewModel::toggleGalleryMode)
+                    Spacer(Modifier.height(ScreenHeaderMetrics.itemRowHeight))
                     PhotosAccessDeniedView(restricted = authorization.restricted, modifier = Modifier.weight(1f))
                 }
                 PhotoLibraryAuthorization.Authorized, PhotoLibraryAuthorization.Limited -> VideoGalleryView(
@@ -930,7 +931,7 @@ fun VideoGalleryView(
     var topBannerHeight by remember { mutableStateOf(0.dp) }
     var bottomBannerHeight by remember { mutableStateOf(0.dp) }
     val insets = PaddingValues(
-        top = if (isLimited) max(topBannerHeight, statusBarTop) else statusBarTop,
+        top = statusBarTop + if (isLimited) topBannerHeight else 0.dp,
         bottom = if (showsResolutionBanner || showsSpinachBar) {
             max(bottomBannerHeight, navigationBarBottom)
         } else {
@@ -964,7 +965,7 @@ fun VideoGalleryView(
         if (!viewModel.hasLoaded) {
             // Not yet the same thing as "no videos" — the first fetch hasn't run.
             Column(Modifier.fillMaxSize().padding(insets)) {
-                GalleryModeHeader(mode = viewModel.galleryMode, onToggle = viewModel::toggleGalleryMode)
+                Spacer(Modifier.height(ScreenHeaderMetrics.itemRowHeight))
                 Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { HomeSpinner() }
             }
         } else {
@@ -988,9 +989,9 @@ fun VideoGalleryView(
         if (isLimited) {
             LimitedAccessBanner(
                 selectMore = viewModel::presentLimitedLibraryPicker,
-                topInset = statusBarTop,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .padding(top = statusBarTop + ScreenHeaderMetrics.itemRowHeight)
                     .onSizeChanged { topBannerHeight = with(density) { it.height.toDp() } },
             )
         }
@@ -1069,13 +1070,10 @@ private fun GalleryGridContent(
         verticalArrangement = Arrangement.spacedBy(spacing),
         horizontalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        // The header is scroll content, not chrome: it leads the grid and leaves the screen with the first row.
+        // Reserves the header band's height so the first row sits clear of `HomeNavigationBar`'s leading mode toggle
+        // and trailing controls at rest.
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-            GalleryModeHeader(
-                mode = viewModel.galleryMode,
-                onToggle = viewModel::toggleGalleryMode,
-                modifier = Modifier.padding(bottom = GALLERY_SECTION_SPACING),
-            )
+            Spacer(Modifier.height(ScreenHeaderMetrics.itemRowHeight + GALLERY_SECTION_SPACING))
         }
         if (isSpinach && viewModel.selectedSpinachIdentifiers.isEmpty() && videos.isNotEmpty()) {
             item(key = "spinach-hint", span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
@@ -1234,13 +1232,11 @@ private suspend fun LazyGridState.scrollToCentered(index: Int) {
 private val BarBackground: Color get() = SurfaceMaterial.thin.fill
 
 @Composable
-private fun LimitedAccessBanner(selectMore: () -> Unit, topInset: Dp, modifier: Modifier = Modifier) {
+private fun LimitedAccessBanner(selectMore: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
             .fillMaxWidth()
-            // The bar's material reaches up under the status bar, as a SwiftUI background does into the safe area.
             .background(BarBackground)
-            .padding(top = topInset)
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("limited-access-banner"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1383,6 +1379,7 @@ fun WordmarkNavigationBar(
 fun WordmarkNavigationBar(
     isScrolled: Boolean,
     modifier: Modifier = Modifier,
+    leadingControls: (@Composable RowScope.() -> Unit)? = null,
     trailingControls: (@Composable RowScope.() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
@@ -1408,6 +1405,18 @@ fun WordmarkNavigationBar(
                     ),
                 ),
         )
+        if (leadingControls != null) {
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = statusBarTop)
+                    .height(ScreenHeaderMetrics.itemRowHeight)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(WORDMARK_BAR_ITEM_SPACING),
+                verticalAlignment = Alignment.CenterVertically,
+                content = leadingControls,
+            )
+        }
         if (trailingControls != null) {
             Row(
                 Modifier
@@ -1432,11 +1441,10 @@ private const val WORDMARK_BAND_FADE_MILLIS = 200
 private val WORDMARK_BAR_ITEM_SPACING = 8.dp
 
 /**
- * Home's bar: the root pages' wordmark bar ([WordmarkNavigationBar]), plus the filter and settings controls — both at
- * the trailing end of the band the wordmark leads, filter then gear, as two separate glass circles. Where the root
- * draws them outside the pages ([LocalRootTopControlsOutsidePages]: the vertical bar, or beside the status corner),
- * the bar leaves them out. Only the controls come and go as the root takes them over — folding, unfolding or turning
- * the phone changes that — never the place the page itself sits in, so the grid keeps its scroll position.
+ * Home's bar: the root pages' wordmark bar ([WordmarkNavigationBar]), plus the leading Turnip/Spinach toggle (when
+ * [showsModeToggle] is true) and the trailing filter and settings controls — filter then gear, as two separate glass
+ * circles. Where the root draws the trailing controls outside the pages ([LocalRootTopControlsOutsidePages]: the
+ * vertical bar, or beside the status corner), the bar leaves those out while keeping the leading mode toggle.
  */
 @Composable
 fun HomeNavigationBar(
@@ -1444,12 +1452,23 @@ fun HomeNavigationBar(
     showSettings: () -> Unit,
     isScrolled: Boolean,
     modifier: Modifier = Modifier,
+    showsModeToggle: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val controlsOutsidePages = LocalRootTopControlsOutsidePages.current
     WordmarkNavigationBar(
         isScrolled = isScrolled,
         modifier = modifier,
+        leadingControls = if (showsModeToggle) {
+            {
+                GalleryModeToggleButton(
+                    mode = viewModel.galleryMode,
+                    onToggle = viewModel::toggleGalleryMode,
+                )
+            }
+        } else {
+            null
+        },
         trailingControls = if (controlsOutsidePages) {
             null
         } else {
