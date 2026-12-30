@@ -2,6 +2,7 @@ package com.hoiekim.turnip.profile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Circle
@@ -36,8 +39,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,20 +67,37 @@ import com.hoiekim.turnip.app.VerticalBarSlotControls
 import com.hoiekim.turnip.contribution.TrickVocabulary
 import com.hoiekim.turnip.contribution.VocabularyStore
 import com.hoiekim.turnip.designsystem.ErrorAlert
+import com.hoiekim.turnip.designsystem.FullScreenCover
 import com.hoiekim.turnip.designsystem.GalleryGrid
+import com.hoiekim.turnip.designsystem.GlassNoticeView
 import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.ScrimTextButton
 import com.hoiekim.turnip.designsystem.SurfaceMaterial
 import com.hoiekim.turnip.designsystem.TurnipTheme
 import com.hoiekim.turnip.designsystem.surfaceMaterial
 import com.hoiekim.turnip.designsystem.weight
+import com.hoiekim.turnip.home.PhotoVideoResolver
+import com.hoiekim.turnip.home.VideoLibraryViewModel
+import com.hoiekim.turnip.spinach.SpinachGreen
+import com.hoiekim.turnip.spinach.SpinachResolutionProgress
+import com.hoiekim.turnip.spinach.SpinachSelectionBar
+import com.hoiekim.turnip.spinach.SpinachSession
+import com.hoiekim.turnip.spinach.SpinachView
 import com.hoiekim.turnip.trickdetection.ClipDurationFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.UUID
+
+private enum class TrickClipsSelectionMode {
+    none,
+    delete,
+    spinach,
+}
 
 /**
  * A gallery row's clips (`docs/PROFILE_DESIGN.md` §7): a grid of the gallery's tiles, newest first, under the filter
@@ -85,6 +107,9 @@ import java.util.UUID
  * "Select" turns the grid into a selection, as the gallery app does: a tile tap marks or unmarks it, the back button
  * stands down until "Cancel", and a bar along the bottom removes the marked clips from the Profile together, asking
  * first whether their videos leave the gallery too. System Back while selecting is "Cancel".
+ *
+ * The Spinach leaf button enters Spinach multi-clip selection mode so clips from this category can be patched directly
+ * into a montage video.
  *
  * "Same Trick As…" ([TrickSynonymSheet]), on a row of one trick, marks it as one with another; the screen then shows
  * the two together, under the name the user kept.
@@ -99,13 +124,20 @@ fun TrickClipsView(
     scope: TrickGallery.Scope,
     library: ClipLibrary,
     vocabulary: VocabularyStore,
+    videoLibrary: VideoLibraryViewModel,
     open: (clip: UUID, among: List<UUID>) -> Unit,
     close: () -> Unit,
     shape: ProfileScreenShape,
     modifier: Modifier = Modifier,
 ) {
-    var isSelecting by rememberSaveable { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(TrickClipsSelectionMode.none) }
     var selection by remember { mutableStateOf(emptySet<UUID>()) }
+    var spinachSelection by remember { mutableStateOf(emptyList<UUID>()) }
+    var spinachResolution by remember { mutableStateOf<SpinachResolutionProgress?>(null) }
+    var spinachResolveJob by remember { mutableStateOf<Job?>(null) }
+    var spinachSession by remember { mutableStateOf<SpinachSession?>(null) }
+    var spinachFailure by remember { mutableStateOf<String?>(null) }
+    var showsSpinachSavedNotice by remember { mutableStateOf(false) }
     var removalPrompt by remember { mutableStateOf<LibraryClipRemovalPrompt?>(null) }
     var removalFailure by remember { mutableStateOf<String?>(null) }
     // The trick "Same Trick As…" is open for: setting it presents the sheet, which is handed it. Held while the sheet
@@ -116,6 +148,7 @@ fun TrickClipsView(
     val verticalBar = shape.verticalBar
     val statusCorner = shape.statusCorner
     val coroutineScope = rememberCoroutineScope()
+    val isSelecting = selectionMode != TrickClipsSelectionMode.none
 
     val currentScope = scope.copy(trickKey = mergedKey ?: scope.trickKey)
 
@@ -127,7 +160,12 @@ fun TrickClipsView(
     val row = row()
     val rowTitle = TrickClipsView.rowTitle(row, currentScope)
     val selectedClips = TrickClipsView.selectedClips(row, selection)
-    val title = TrickClipsView.title(isSelecting, selectedClips.size, rowTitle)
+    val selectedSpinachClips = TrickClipsView.selectedSpinachClips(row, spinachSelection)
+    val title = when (selectionMode) {
+        TrickClipsSelectionMode.none -> rowTitle
+        TrickClipsSelectionMode.delete -> TrickClipsView.title(true, selectedClips.size, rowTitle)
+        TrickClipsSelectionMode.spinach -> TrickClipsView.spinachTitle(selectedSpinachClips.size)
+    }
 
     fun showSynonyms() {
         synonymSheetTrick = row()?.trick
@@ -141,9 +179,80 @@ fun TrickClipsView(
         synonymSheetTrick = null
     }
 
-    fun toggleSelecting() {
-        isSelecting = !isSelecting
+    fun cancelSpinachResolution() {
+        spinachResolveJob?.cancel()
+        spinachResolveJob = null
+        spinachResolution = null
+    }
+
+    fun startSpinachSelecting() {
+        selectionMode = TrickClipsSelectionMode.spinach
         selection = emptySet()
+        spinachSelection = emptyList()
+    }
+
+    fun toggleSelecting() {
+        if (isSelecting) {
+            cancelSpinachResolution()
+            selectionMode = TrickClipsSelectionMode.none
+            selection = emptySet()
+            spinachSelection = emptyList()
+        } else {
+            selectionMode = TrickClipsSelectionMode.delete
+            selection = emptySet()
+        }
+    }
+
+    fun startSpinachPatch() {
+        val identifiers = selectedSpinachClips.map { it.exportAssetID }
+        if (identifiers.size < 2 || spinachResolution != null) return
+        spinachFailure = null
+        spinachResolution = SpinachResolutionProgress(currentIndex = 0, totalCount = identifiers.size)
+        spinachResolveJob = coroutineScope.launch {
+            try {
+                val resolved = videoLibrary.resolveSpinachClips(identifiers) { progress ->
+                    spinachResolution = progress
+                }
+                if (!isActive) {
+                    for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                    return@launch
+                }
+                if (resolved.size < 2) {
+                    for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                    spinachFailure = "Select at least two available videos to patch together."
+                    return@launch
+                }
+                spinachSession = SpinachSession(sources = resolved)
+            } catch (_: CancellationException) {
+                // Cancelled by user.
+            } catch (error: Exception) {
+                spinachFailure = error.localizedMessage ?: error.toString()
+            } finally {
+                spinachResolution = null
+                spinachResolveJob = null
+            }
+        }
+    }
+
+    fun dismissSpinachSession(clearSelection: Boolean = false) {
+        spinachSession?.sources?.forEach { source ->
+            PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+        }
+        spinachSession = null
+        if (clearSelection) {
+            spinachSelection = emptyList()
+            selectionMode = TrickClipsSelectionMode.none
+            showsSpinachSavedNotice = true
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            cancelSpinachResolution()
+            spinachSession?.sources?.forEach { source ->
+                PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+            }
+        }
     }
 
     // Removes the clips that were marked when Delete was tapped, after their videos when those go too. Videos the
@@ -159,7 +268,7 @@ fun TrickClipsView(
                 removalFailure = error.localizedMessage ?: error.toString()
                 return@launch
             }
-            isSelecting = false
+            selectionMode = TrickClipsSelectionMode.none
             selection = emptySet()
             if (row() == null) close()
         }
@@ -170,6 +279,15 @@ fun TrickClipsView(
         if (isSelecting) toggleSelecting() else close()
     }
 
+    val spinachButton: @Composable () -> Unit = {
+        ScrimIconButton(
+            systemImage = Icons.Filled.Eco,
+            accessibilityLabel = "Spinach",
+            tint = SpinachGreen,
+            modifier = Modifier.testTag("trick-clips-spinach"),
+            action = ::startSpinachSelecting,
+        )
+    }
     val sameAsButton: @Composable () -> Unit = {
         ScrimIconButton(
             systemImage = Icons.AutoMirrored.Filled.CallMerge,
@@ -191,6 +309,7 @@ fun TrickClipsView(
     ) { state ->
         // The back button stands down while selecting here too.
         if (!state.isSelecting) backButton()
+        if (state.hasClips && !state.isSelecting) spinachButton()
         if (state.hasTrick && !state.isSelecting) sameAsButton()
         if (state.hasClips) {
             // Glyphs here, as the column is too narrow for the bar's words at larger text.
@@ -203,75 +322,118 @@ fun TrickClipsView(
         }
     }
 
-    Column(
+    val navigationBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
             .testTag("trick-clips"),
     ) {
-        ProfileScreenBar(
-            title = title,
-            // Hidden while selecting, as the gallery app hides it: "Cancel" is the way out of a selection.
-            navigationIcon = { if (verticalBar == null && !isSelecting) backButton() },
-            actions = {
-                if (verticalBar == null && statusCorner == null && row != null) {
-                    if (!isSelecting && row.trick != null) sameAsButton()
-                    ScrimTextButton(
-                        title = if (isSelecting) "Cancel" else "Select",
-                        modifier = Modifier
-                            .padding(start = 12.dp)
-                            .testTag("trick-clips-select"),
-                        action = ::toggleSelecting,
-                    )
-                }
-            },
-        )
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) {
-            StatusCornerRow(
-                corner = if (row == null) null else statusCorner,
-                controls = {
-                    if (!isSelecting && row?.trick != null) sameAsButton()
-                    ScrimTextButton(
-                        title = if (isSelecting) "Cancel" else "Select",
-                        modifier = Modifier.testTag("trick-clips-select"),
-                        action = ::toggleSelecting,
-                    )
+        Column(Modifier.fillMaxSize()) {
+            ProfileScreenBar(
+                title = title,
+                // Hidden while selecting, as the gallery app hides it: "Cancel" is the way out of a selection.
+                navigationIcon = { if (verticalBar == null && !isSelecting) backButton() },
+                actions = {
+                    if (verticalBar == null && statusCorner == null && row != null) {
+                        if (!isSelecting) spinachButton()
+                        if (!isSelecting && row.trick != null) sameAsButton()
+                        ScrimTextButton(
+                            title = if (isSelecting) "Cancel" else "Select",
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .testTag("trick-clips-select"),
+                            action = ::toggleSelecting,
+                        )
+                    }
                 },
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
             ) {
-                if (row != null) {
-                    ClipGrid(
-                        row = row,
-                        rowTitle = rowTitle,
-                        isSelecting = isSelecting,
-                        selection = selection,
-                        // One tile whichever the mode, so a tile keeps its identity, and its loaded still, as the
-                        // grid goes in and out of selecting.
-                        tap = { clip ->
-                            if (isSelecting) {
-                                selection = if (clip.id in selection) selection - clip.id else selection + clip.id
-                            } else {
-                                open(clip.id, row.clips.map { it.id })
-                            }
-                        },
-                        clearsNavigationBar = !isSelecting,
-                    )
-                } else {
-                    Text(
-                        if (currentScope.trickKey == null) "No clips." else "No clips of this trick.",
-                        style = TurnipTheme.typography.subheadline,
-                        color = TurnipTheme.colors.secondary,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                StatusCornerRow(
+                    corner = if (row == null) null else statusCorner,
+                    controls = {
+                        if (!isSelecting) spinachButton()
+                        if (!isSelecting && row?.trick != null) sameAsButton()
+                        ScrimTextButton(
+                            title = if (isSelecting) "Cancel" else "Select",
+                            modifier = Modifier.testTag("trick-clips-select"),
+                            action = ::toggleSelecting,
+                        )
+                    },
+                ) {
+                    if (row != null) {
+                        ClipGrid(
+                            row = row,
+                            rowTitle = rowTitle,
+                            selectionMode = selectionMode,
+                            deleteSelection = selection,
+                            spinachSelection = selectedSpinachClips.map { it.id },
+                            isBusy = spinachResolution != null,
+                            // One tile whichever the mode, so a tile keeps its identity, and its loaded still, as the
+                            // grid goes in and out of selecting.
+                            tap = { clip ->
+                                when (selectionMode) {
+                                    TrickClipsSelectionMode.none -> open(clip.id, row.clips.map { it.id })
+                                    TrickClipsSelectionMode.delete -> {
+                                        selection = if (clip.id in selection) {
+                                            selection - clip.id
+                                        } else {
+                                            selection + clip.id
+                                        }
+                                    }
+                                    TrickClipsSelectionMode.spinach -> {
+                                        if (spinachResolution == null) {
+                                            spinachSelection = if (clip.id in spinachSelection) {
+                                                spinachSelection - clip.id
+                                            } else {
+                                                spinachSelection + clip.id
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            clearsNavigationBar = !isSelecting,
+                        )
+                    } else {
+                        Text(
+                            if (currentScope.trickKey == null) "No clips." else "No clips of this trick.",
+                            style = TurnipTheme.typography.subheadline,
+                            color = TurnipTheme.colors.secondary,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                 }
+                GlassNoticeView(
+                    message = "Saved to Gallery",
+                    isPresented = showsSpinachSavedNotice,
+                    onIsPresentedChange = { showsSpinachSavedNotice = it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp)
+                        .testTag("spinach-saved-notice"),
+                )
             }
-        }
-        if (isSelecting) {
-            RemovalBar(count = selectedClips.size) {
-                removalPrompt = LibraryClipRemovalPrompt(clips = selectedClips)
+            when (selectionMode) {
+                TrickClipsSelectionMode.none -> Unit
+                TrickClipsSelectionMode.delete -> RemovalBar(count = selectedClips.size) {
+                    removalPrompt = LibraryClipRemovalPrompt(clips = selectedClips)
+                }
+                TrickClipsSelectionMode.spinach -> SpinachSelectionBar(
+                    selectedCount = selectedSpinachClips.size,
+                    canPatch = selectedSpinachClips.size >= 2 && spinachResolution == null,
+                    resolution = spinachResolution,
+                    bottomInset = navigationBarBottom,
+                    onClear = {
+                        cancelSpinachResolution()
+                        spinachSelection = emptyList()
+                    },
+                    onPatch = ::startSpinachPatch,
+                    onCancelResolution = ::cancelSpinachResolution,
+                )
             }
         }
     }
@@ -293,10 +455,29 @@ fun TrickClipsView(
             )
         }
     }
+    spinachSession?.let { session ->
+        key(session.id) {
+            FullScreenCover {
+                SpinachView(
+                    session = session,
+                    libraryViewModel = videoLibrary,
+                    initialThumbnails = emptyMap(),
+                    onDismiss = { saved ->
+                        dismissSpinachSession(clearSelection = saved)
+                    },
+                )
+            }
+        }
+    }
     ErrorAlert(
         title = "Couldn't delete the videos",
         message = removalFailure,
         onMessageChange = { removalFailure = it },
+    )
+    ErrorAlert(
+        title = "Couldn't open Spinach",
+        message = spinachFailure,
+        onMessageChange = { spinachFailure = it },
     )
 }
 
@@ -323,12 +504,21 @@ object TrickClipsView {
     fun selectedClips(row: TrickGallery.Row?, selection: Set<UUID>): List<LibraryClip> =
         row?.clips?.filter { it.id in selection }.orEmpty()
 
+    /** The Spinach-selected clips still in the grid, preserving tap order. */
+    fun selectedSpinachClips(row: TrickGallery.Row?, orderedIDs: List<UUID>): List<LibraryClip> {
+        val byID = row?.clips?.associateBy { it.id } ?: return emptyList()
+        return orderedIDs.mapNotNull { byID[it] }
+    }
+
     /** The bar's title: the row's, or while selecting how many clips are marked. */
     fun title(isSelecting: Boolean, selectedCount: Int, rowTitle: String): String = when {
         !isSelecting -> rowTitle
         selectedCount == 0 -> "Select Clips"
         else -> "$selectedCount Selected"
     }
+
+    /** The bar's title while selecting clips for Spinach patching. */
+    fun spinachTitle(selectedCount: Int): String = if (selectedCount == 0) "Spinach" else "$selectedCount Selected"
 
     /** The removal bar's button: "Delete 3 clips", or "Delete" with none marked. */
     fun deleteTitle(count: Int): String =
@@ -349,8 +539,10 @@ object TrickClipsView {
 private fun ClipGrid(
     row: TrickGallery.Row,
     rowTitle: String,
-    isSelecting: Boolean,
-    selection: Set<UUID>,
+    selectionMode: TrickClipsSelectionMode,
+    deleteSelection: Set<UUID>,
+    spinachSelection: List<UUID>,
+    isBusy: Boolean,
     tap: (LibraryClip) -> Unit,
     clearsNavigationBar: Boolean,
 ) {
@@ -369,14 +561,42 @@ private fun ClipGrid(
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
+            if (selectionMode == TrickClipsSelectionMode.spinach && spinachSelection.isEmpty()) {
+                item(key = "spinach-hint", span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
+                    Text(
+                        text = "Select clips to patch together",
+                        style = TurnipTheme.typography.footnote,
+                        color = TurnipTheme.colors.secondary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .testTag("trick-clips-spinach-hint"),
+                    )
+                }
+            }
             items(row.clips, key = { it.id }) { clip ->
-                val isSelected = clip.id in selection
+                val isDeleteSelected = clip.id in deleteSelection
+                val spinachOrder = spinachSelection.indexOf(clip.id).takeIf { it >= 0 }?.plus(1)
+                val deleteFlag = if (selectionMode == TrickClipsSelectionMode.delete) isDeleteSelected else null
+                val showsSpinach = selectionMode == TrickClipsSelectionMode.spinach
+                val clickHint = if (showsSpinach) {
+                    if (spinachOrder != null) {
+                        "Removes the clip from Spinach selection"
+                    } else {
+                        "Adds the clip to Spinach selection"
+                    }
+                } else {
+                    LibraryClipTile.hint(deleteFlag)
+                }
                 LibraryClipTile(
                     clip = clip,
-                    selection = if (isSelecting) isSelected else null,
+                    selection = deleteFlag,
+                    showsSpinachBadge = showsSpinach,
+                    spinachOrder = if (showsSpinach) spinachOrder else null,
                     modifier = Modifier.clickable(
+                        enabled = !isBusy,
                         role = Role.Button,
-                        onClickLabel = LibraryClipTile.hint(if (isSelecting) isSelected else null),
+                        onClickLabel = clickHint,
                     ) { tap(clip) },
                 )
             }
@@ -431,13 +651,20 @@ private fun RemovalBar(count: Int, delete: () -> Unit) {
 
 /**
  * A gallery tile: the clip's still, its length over a scrim, and a mark on a clip of someone else. While its grid is
- * selecting, a check circle in the bottom corner says whether it's marked.
+ * selecting, a check circle in the bottom corner says whether it's marked; in Spinach mode a green numbered badge
+ * marks the tap order for patching.
  *
- * [selection] is whether the tile is marked, while its grid is selecting; null otherwise. The tile is what its button
- * shows: the caller makes it tappable, with [LibraryClipTile.hint] as what a tap does.
+ * [selection] is whether the tile is marked, while its grid is selecting for deletion; null otherwise. The tile is
+ * what its button shows: the caller makes it tappable, with [LibraryClipTile.hint] as what a tap does.
  */
 @Composable
-fun LibraryClipTile(clip: LibraryClip, selection: Boolean?, modifier: Modifier = Modifier) {
+fun LibraryClipTile(
+    clip: LibraryClip,
+    selection: Boolean?,
+    modifier: Modifier = Modifier,
+    showsSpinachBadge: Boolean = false,
+    spinachOrder: Int? = null,
+) {
     var isInPhotos by remember { mutableStateOf(true) }
     LaunchedEffect(clip.exportAssetID) {
         isInPhotos = withContext(Dispatchers.IO) { LibraryClipMedia.asset(clip) != null }
@@ -456,7 +683,7 @@ fun LibraryClipTile(clip: LibraryClip, selection: Boolean?, modifier: Modifier =
                     date = date,
                     isInPhotos = isInPhotos,
                 )
-                if (selection == true) selected = true
+                if (selection == true || spinachOrder != null) selected = true
             },
     ) {
         LibraryClipThumbnail(clip = clip, modifier = Modifier.fillMaxSize())
@@ -465,6 +692,13 @@ fun LibraryClipTile(clip: LibraryClip, selection: Boolean?, modifier: Modifier =
                 Modifier
                     .fillMaxSize()
                     .background(Color.White.copy(alpha = 0.25f)),
+            )
+        }
+        if (spinachOrder != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .border(3.dp, SpinachGreen),
             )
         }
         Text(
@@ -477,7 +711,7 @@ fun LibraryClipTile(clip: LibraryClip, selection: Boolean?, modifier: Modifier =
                 .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                 .padding(horizontal = 6.dp, vertical = 3.dp),
         )
-        if (!clip.isMe) {
+        if (!clip.isMe && !showsSpinachBadge) {
             Icon(
                 Icons.Filled.People,
                 contentDescription = null,
@@ -489,6 +723,35 @@ fun LibraryClipTile(clip: LibraryClip, selection: Boolean?, modifier: Modifier =
                     .padding(5.dp)
                     .size(glyph(TurnipTheme.typography.caption2)),
             )
+        }
+        if (showsSpinachBadge) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(24.dp)
+                    .background(
+                        if (spinachOrder != null) SpinachGreen else Color.Black.copy(alpha = 0.42f),
+                        CircleShape,
+                    )
+                    .then(
+                        if (spinachOrder == null) {
+                            Modifier.border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (spinachOrder != null) {
+                    Text(
+                        text = "$spinachOrder",
+                        style = TurnipTheme.typography.caption.weight(FontWeight.Bold)
+                            .copy(fontFeatureSettings = "tnum"),
+                        color = Color.Black,
+                    )
+                }
+            }
         }
         if (selection != null) {
             Box(

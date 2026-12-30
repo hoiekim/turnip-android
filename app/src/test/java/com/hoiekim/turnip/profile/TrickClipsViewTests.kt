@@ -63,4 +63,21 @@ class TrickClipsViewTests {
         assertEquals("Marks the clip for deleting", LibraryClipTile.hint(false))
         assertEquals("Marks the clip for deleting", LibraryClipTile.hint(true))
     }
+
+    @Test
+    fun spinachSelectionPreservesTapOrderAndDropsMissingClips() {
+        val first = libraryClip(names = listOf("gainer"))
+        val second = libraryClip(names = listOf("gainer"))
+        val gone = libraryClip(names = listOf("gainer"))
+        val scope = TrickGallery.Scope(filter = TrickGallery.Filter.mine, day = null, trickKey = "gainer")
+        val row = TrickGallery.Row(scope = scope, trick = Trick("gainer", "gainer"), clips = listOf(first, second))
+
+        assertEquals(
+            listOf(second, first),
+            TrickClipsView.selectedSpinachClips(row, listOf(second.id, gone.id, first.id)),
+        )
+        assertEquals(emptyList<LibraryClip>(), TrickClipsView.selectedSpinachClips(null, listOf(first.id)))
+        assertEquals("Spinach", TrickClipsView.spinachTitle(0))
+        assertEquals("2 Selected", TrickClipsView.spinachTitle(2))
+    }
 }

@@ -109,6 +109,7 @@ import com.hoiekim.turnip.designsystem.AnyTransition
 import com.hoiekim.turnip.designsystem.ErrorAlert
 import com.hoiekim.turnip.designsystem.FullScreenCover
 import com.hoiekim.turnip.designsystem.GalleryGrid
+import com.hoiekim.turnip.designsystem.GlassNoticeView
 import com.hoiekim.turnip.designsystem.ScreenHeaderMetrics
 import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.StatusStateView
@@ -194,71 +195,84 @@ fun HomeView(
         SystemTransition.present { presentationSlot = slot }
     }
 
+    var showsSpinachSavedNotice by remember { mutableStateOf(false) }
     val showsGrid = viewModel.authorization.canReadLibrary && viewModel.hasLoaded
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     CompositionLocalProvider(LocalVideoTileFrameReporter provides reportTileFrame) {
-        // `HomeNavigationBar` places the leading Turnip/Spinach mode toggle and the trailing filter and settings
-        // controls above the top gradient band.
-        HomeNavigationBar(
-            viewModel = viewModel,
-            showSettings = openSettings,
-            isScrolled = showsGrid && gridIsScrolled,
-            showsModeToggle = viewModel.authorization != PhotoLibraryAuthorization.NotDetermined,
-            modifier = modifier
-                .fillMaxSize()
-                .background(TurnipTheme.colors.background),
-        ) {
-            when (val authorization = viewModel.authorization) {
-                // The system permission prompt is up; nothing useful to draw behind it.
-                PhotoLibraryAuthorization.NotDetermined -> Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    HomeSpinner()
-                }
-                is PhotoLibraryAuthorization.Denied -> Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
-                ) {
-                    Spacer(Modifier.height(ScreenHeaderMetrics.itemRowHeight))
-                    PhotosAccessDeniedView(restricted = authorization.restricted, modifier = Modifier.weight(1f))
-                }
-                PhotoLibraryAuthorization.Authorized, PhotoLibraryAuthorization.Limited -> VideoGalleryView(
-                    viewModel = viewModel,
-                    hiddenAssetIdentifier = presentationSlot
-                        ?.takeIf { hidesSourceTile }
-                        ?.let { currentIdentifier(viewModel, it) },
-                    isCovered = presentationSlot != null || viewModel.spinachSession != null,
-                    onCameraTapped = openCamera,
-                    onTileTapped = onTileTapped@{ asset, thumbnail ->
-                        if (viewModel.galleryMode == GalleryMode.spinach) {
+        Box(modifier.fillMaxSize()) {
+            // `HomeNavigationBar` places the leading Turnip/Spinach mode toggle and the trailing filter and settings
+            // controls above the top gradient band.
+            HomeNavigationBar(
+                viewModel = viewModel,
+                showSettings = openSettings,
+                isScrolled = showsGrid && gridIsScrolled,
+                showsModeToggle = viewModel.authorization != PhotoLibraryAuthorization.NotDetermined,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(TurnipTheme.colors.background),
+            ) {
+                when (val authorization = viewModel.authorization) {
+                    // The system permission prompt is up; nothing useful to draw behind it.
+                    PhotoLibraryAuthorization.NotDetermined -> Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        HomeSpinner()
+                    }
+                    is PhotoLibraryAuthorization.Denied -> Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(top = statusBarTop),
+                    ) {
+                        Spacer(Modifier.height(ScreenHeaderMetrics.itemRowHeight))
+                        PhotosAccessDeniedView(restricted = authorization.restricted, modifier = Modifier.weight(1f))
+                    }
+                    PhotoLibraryAuthorization.Authorized, PhotoLibraryAuthorization.Limited -> VideoGalleryView(
+                        viewModel = viewModel,
+                        hiddenAssetIdentifier = presentationSlot
+                            ?.takeIf { hidesSourceTile }
+                            ?.let { currentIdentifier(viewModel, it) },
+                        isCovered = presentationSlot != null || viewModel.spinachSession != null,
+                        onCameraTapped = openCamera,
+                        onTileTapped = onTileTapped@{ asset, thumbnail ->
+                            if (viewModel.galleryMode == GalleryMode.spinach) {
+                                if (thumbnail != null) tileThumbnails[asset.localIdentifier] = thumbnail
+                                viewModel.toggleSpinachSelection(asset.localIdentifier)
+                                return@onTileTapped
+                            }
+                            // A second tap before the cover is up must not replace the slot that's already presenting.
+                            if (presentationSlot != null) return@onTileTapped
+                            // A grid tap always lands on Processing once resolved, so it's always worth an aspect-ratio
+                            // guess, known synchronously from the tapped asset itself (see `HomeExpansionContainer`'s
+                            // `initialAspectRatio` for why this can't wait for the real measurement).
+                            presentSlot(HomePresentationSlot(asset.localIdentifier, pixelAspectRatio(asset)))
                             if (thumbnail != null) tileThumbnails[asset.localIdentifier] = thumbnail
-                            viewModel.toggleSpinachSelection(asset.localIdentifier)
-                            return@onTileTapped
-                        }
-                        // A second tap before the cover is up must not replace the slot that's already presenting.
-                        if (presentationSlot != null) return@onTileTapped
-                        // A grid tap always lands on Processing once resolved, so it's always worth an aspect-ratio
-                        // guess, known synchronously from the tapped asset itself (see `HomeExpansionContainer`'s
-                        // `initialAspectRatio` for why this can't wait for the real measurement).
-                        presentSlot(HomePresentationSlot(asset.localIdentifier, pixelAspectRatio(asset)))
-                        if (thumbnail != null) tileThumbnails[asset.localIdentifier] = thumbnail
-                        viewModel.select(asset)
-                    },
-                    onDraftTapped = onDraftTapped@{ draft, thumbnail ->
-                        if (presentationSlot != null) return@onDraftTapped
-                        // Only a draft never analyzed lands on Processing, the one that needs a guess; the poster is
-                        // the take's own frame, upright, so it has the video's shape.
-                        val aspectRatio = if (draft.clips == null && thumbnail != null) {
-                            CGSize(thumbnail.width.toDouble(), thumbnail.height.toDouble())
-                        } else {
-                            null
-                        }
-                        presentSlot(HomePresentationSlot(draft.assetIdentifier, aspectRatio))
-                        if (thumbnail != null) tileThumbnails[draft.assetIdentifier] = thumbnail
-                        viewModel.reopen(draft)
-                    },
-                    onThumbnailLoaded = { identifier, image -> tileThumbnails[identifier] = image },
-                    gridState = gridState,
-                )
+                            viewModel.select(asset)
+                        },
+                        onDraftTapped = onDraftTapped@{ draft, thumbnail ->
+                            if (presentationSlot != null) return@onDraftTapped
+                            // Only a draft never analyzed lands on Processing, the one that needs a guess; the poster is
+                            // the take's own frame, upright, so it has the video's shape.
+                            val aspectRatio = if (draft.clips == null && thumbnail != null) {
+                                CGSize(thumbnail.width.toDouble(), thumbnail.height.toDouble())
+                            } else {
+                                null
+                            }
+                            presentSlot(HomePresentationSlot(draft.assetIdentifier, aspectRatio))
+                            if (thumbnail != null) tileThumbnails[draft.assetIdentifier] = thumbnail
+                            viewModel.reopen(draft)
+                        },
+                        onThumbnailLoaded = { identifier, image -> tileThumbnails[identifier] = image },
+                        gridState = gridState,
+                    )
+                }
             }
+            GlassNoticeView(
+                message = "Saved to Gallery",
+                isPresented = showsSpinachSavedNotice,
+                onIsPresentedChange = { showsSpinachSavedNotice = it },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = statusBarTop + ScreenHeaderMetrics.barHeight + 8.dp)
+                    .testTag("spinach-saved-notice"),
+            )
         }
     }
 
@@ -289,9 +303,13 @@ fun HomeView(
             FullScreenCover {
                 SpinachView(
                     session = session,
+                    libraryViewModel = viewModel,
                     initialThumbnails = tileThumbnails,
                     onDismiss = { saved ->
                         viewModel.dismissSpinachSession(clearSelection = saved)
+                        if (saved) {
+                            showsSpinachSavedNotice = true
+                        }
                     },
                 )
             }
@@ -958,7 +976,10 @@ fun VideoGalleryView(
         if (previous == null) return@OnChange
         val index = viewModel.videos.indexOfFirst { it.localIdentifier == identifier }
         if (index < 0 || !viewModel.hasLoaded) return@OnChange
-        gridState.scrollToCentered(index + GALLERY_ITEMS_BEFORE_VIDEOS + if (hasDrafts) 1 else 0)
+        val hasHint = viewModel.galleryMode == GalleryMode.turnip && viewModel.videos.isNotEmpty()
+        gridState.scrollToCentered(
+            index + GALLERY_ITEMS_BEFORE_VIDEOS + (if (hasHint) 1 else 0) + (if (hasDrafts) 1 else 0),
+        )
     }
 
     Box(modifier.fillMaxSize()) {
@@ -1086,6 +1107,19 @@ private fun GalleryGridContent(
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 4.dp)
                         .testTag("spinach-selection-hint"),
+                )
+            }
+        } else if (!isSpinach && videos.isNotEmpty()) {
+            item(key = "turnip-hint", span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
+                Text(
+                    text = "Select a video to snip & create clips",
+                    style = TurnipTheme.typography.footnote,
+                    color = TurnipTheme.colors.secondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 4.dp)
+                        .testTag("turnip-selection-hint"),
                 )
             }
         }

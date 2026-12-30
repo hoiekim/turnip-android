@@ -33,12 +33,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -47,15 +49,21 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -69,13 +77,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hoiekim.turnip.designsystem.ErrorAlert
-import com.hoiekim.turnip.designsystem.GlassNoticeView
 import com.hoiekim.turnip.designsystem.ScrimIconButton
 import com.hoiekim.turnip.designsystem.SurfaceMaterial
 import com.hoiekim.turnip.designsystem.TurnipTheme
 import com.hoiekim.turnip.designsystem.weight
 import com.hoiekim.turnip.drafts.TakePoster
 import com.hoiekim.turnip.foundation.CGSize
+import com.hoiekim.turnip.home.VideoLibraryViewModel
 import com.hoiekim.turnip.media.BareVideoPlayerView
 import com.hoiekim.turnip.media.VideoGravity
 import com.hoiekim.turnip.trickdetection.ClipDurationFormatter
@@ -90,30 +98,51 @@ import kotlin.math.roundToInt
 @Composable
 fun SpinachView(
     session: SpinachSession,
+    libraryViewModel: VideoLibraryViewModel,
     initialThumbnails: Map<String, Bitmap>,
     onDismiss: (saved: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val viewModel = remember(session.id) { SpinachViewModel(session) }
+    val cachedThumbnails = remember(session.id) {
+        mutableStateMapOf<String, Bitmap>().apply { putAll(initialThumbnails) }
+    }
     val generatedThumbnails = remember(session.id) { mutableStateMapOf<UUID, Bitmap>() }
+    var showsAddClipPicker by remember(session.id) { mutableStateOf(false) }
+    var didDismiss by remember(session.id) { mutableStateOf(false) }
+
+    fun dismissEditor(saved: Boolean) {
+        if (didDismiss) return
+        didDismiss = true
+        viewModel.cancelExport()
+        viewModel.cancelAddClips()
+        viewModel.cleanupAddedTemporaryExports()
+        onDismiss(saved)
+    }
 
     DisposableEffect(viewModel) {
         viewModel.start()
         onDispose { viewModel.close() }
     }
 
-    LaunchedEffect(session.id) {
-        for (source in session.sources) {
-            if (initialThumbnails[source.assetIdentifier] != null || generatedThumbnails[source.id] != null) continue
-            TakePoster.image(source.asset.url, maxPixelSize = CGSize(200.0, 200.0))?.let { bitmap ->
-                generatedThumbnails[source.id] = bitmap
+    LaunchedEffect(viewModel.hasSavedExport) {
+        if (viewModel.hasSavedExport) {
+            dismissEditor(saved = true)
+        }
+    }
+
+    LaunchedEffect(viewModel.clips.map { it.id }) {
+        for (clip in viewModel.clips) {
+            if (cachedThumbnails[clip.assetIdentifier] != null || generatedThumbnails[clip.id] != null) continue
+            val asset = viewModel.sourceAsset(clip.id) ?: continue
+            TakePoster.image(asset.url, maxPixelSize = CGSize(200.0, 200.0))?.let { bitmap ->
+                generatedThumbnails[clip.id] = bitmap
             }
         }
     }
 
     BackHandler {
-        viewModel.cancelExport()
-        onDismiss(viewModel.hasSavedExport)
+        dismissEditor(saved = viewModel.hasSavedExport)
     }
 
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -127,10 +156,7 @@ fun SpinachView(
                 summaryLabel = viewModel.summaryLabel,
                 includeAudio = viewModel.includeAudio,
                 topInset = statusBarTop,
-                onClose = {
-                    viewModel.cancelExport()
-                    onDismiss(viewModel.hasSavedExport)
-                },
+                onClose = { dismissEditor(saved = viewModel.hasSavedExport) },
                 onToggleAudio = viewModel::toggleAudio,
             )
             SpinachPreviewStage(
@@ -141,24 +167,38 @@ fun SpinachView(
             )
             SpinachEditorPanel(
                 viewModel = viewModel,
-                initialThumbnails = initialThumbnails,
+                cachedThumbnails = cachedThumbnails,
                 generatedThumbnails = generatedThumbnails,
+                onAddClipTapped = {
+                    viewModel.pauseForPicker()
+                    showsAddClipPicker = true
+                },
             )
         }
+    }
 
-        GlassNoticeView(
-            message = "Saved to Gallery",
-            isPresented = viewModel.savedNoticeVisible,
-            onIsPresentedChange = { viewModel.savedNoticeVisible = it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = statusBarTop + 56.dp)
-                .testTag("spinach-saved-notice"),
+    if (showsAddClipPicker) {
+        SpinachClipPickerSheet(
+            libraryViewModel = libraryViewModel,
+            onAdd = { identifiers, thumbnails ->
+                cachedThumbnails.putAll(thumbnails)
+                showsAddClipPicker = false
+                viewModel.addClips(identifiers) { ids, onProgress ->
+                    libraryViewModel.resolveSpinachClips(ids, onProgress)
+                }
+            },
+            onDismiss = {
+                showsAddClipPicker = false
+                viewModel.resumeAfterPickerCancelled()
+            },
         )
     }
 
     ErrorAlert(title = "Couldn't Save Video", message = viewModel.errorMessage) {
         viewModel.errorMessage = it
+    }
+    ErrorAlert(title = "Couldn't Add Clips", message = viewModel.addClipsErrorMessage) {
+        viewModel.addClipsErrorMessage = it
     }
 }
 
@@ -215,7 +255,7 @@ private fun SpinachPreviewStage(
     Box(
         modifier = modifier
             .clickable(
-                enabled = !viewModel.isExporting,
+                enabled = !viewModel.isExporting && !viewModel.isAddingClips,
                 interactionSource = null,
                 indication = null,
                 role = Role.Button,
@@ -234,7 +274,7 @@ private fun SpinachPreviewStage(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (!viewModel.isPlaying && !viewModel.isTrimming && !viewModel.isExporting) {
+        if (!viewModel.isPlaying && !viewModel.isTrimming && !viewModel.isExporting && !viewModel.isAddingClips) {
             Box(
                 modifier = Modifier
                     .size(64.dp)
@@ -272,8 +312,9 @@ private fun SpinachPreviewStage(
 @Composable
 private fun SpinachEditorPanel(
     viewModel: SpinachViewModel,
-    initialThumbnails: Map<String, Bitmap>,
+    cachedThumbnails: Map<String, Bitmap>,
     generatedThumbnails: Map<UUID, Bitmap>,
+    onAddClipTapped: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -287,9 +328,11 @@ private fun SpinachEditorPanel(
             selectedClipID = viewModel.selectedClipID,
             activePlaybackClipIndex = viewModel.activePlaybackClipIndex,
             isTrimming = viewModel.isTrimming,
-            initialThumbnails = initialThumbnails,
+            canAddClips = viewModel.canAddClips,
+            cachedThumbnails = cachedThumbnails,
             generatedThumbnails = generatedThumbnails,
             onSelectClip = viewModel::selectClip,
+            onAddClipTapped = onAddClipTapped,
         )
         SpinachScopeAndActionsRow(viewModel)
         SpinachTrimSection(viewModel)
@@ -303,14 +346,22 @@ private fun SpinachClipStrip(
     selectedClipID: UUID?,
     activePlaybackClipIndex: Int,
     isTrimming: Boolean,
-    initialThumbnails: Map<String, Bitmap>,
+    canAddClips: Boolean,
+    cachedThumbnails: Map<String, Bitmap>,
     generatedThumbnails: Map<UUID, Bitmap>,
     onSelectClip: (UUID) -> Unit,
+    onAddClipTapped: () -> Unit,
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(clips.size) {
+        if (clips.size > 1) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(scrollState)
             .padding(horizontal = 16.dp)
             .testTag("spinach-clip-strip"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -318,7 +369,7 @@ private fun SpinachClipStrip(
         clips.forEachIndexed { index, clip ->
             val isSelected = clip.id == selectedClipID
             val isPlayingThis = index == activePlaybackClipIndex && !isTrimming
-            val thumbnail = generatedThumbnails[clip.id] ?: initialThumbnails[clip.assetIdentifier]
+            val thumbnail = generatedThumbnails[clip.id] ?: cachedThumbnails[clip.assetIdentifier]
             val shape = RoundedCornerShape(10.dp)
             val borderColor = when {
                 isSelected -> SpinachGreen
@@ -382,6 +433,61 @@ private fun SpinachClipStrip(
                 }
             }
         }
+        AddClipCard(enabled = canAddClips, onClick = onAddClipTapped)
+    }
+}
+
+@Composable
+private fun AddClipCard(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val strokeColor = if (enabled) SpinachGreen.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f)
+    val contentColor = if (enabled) SpinachGreen else Color.White.copy(alpha = 0.3f)
+    Column(
+        modifier = Modifier
+            .size(64.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.06f), shape)
+            .drawBehind {
+                val strokeWidth = 1.5.dp.toPx()
+                drawRoundRect(
+                    color = strokeColor,
+                    cornerRadius = CornerRadius(10.dp.toPx()),
+                    style = Stroke(
+                        width = strokeWidth,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(5.dp.toPx(), 3.dp.toPx()),
+                        ),
+                    ),
+                )
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = null,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Add clips"
+            }
+            .testTag("spinach-add-clip-button"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(
+            text = "Add",
+            style = TurnipTheme.typography.caption2.weight(FontWeight.SemiBold),
+            color = contentColor,
+        )
     }
 }
 
@@ -434,7 +540,7 @@ private fun SpinachScopeAndActionsRow(viewModel: SpinachViewModel) {
             CompactActionButton(
                 icon = Icons.Outlined.Refresh,
                 label = "Reset trim range",
-                enabled = !viewModel.isExporting,
+                enabled = !viewModel.isExporting && !viewModel.isAddingClips,
                 tag = "spinach-reset-range",
                 onClick = viewModel::resetRange,
             )
@@ -557,6 +663,7 @@ private fun SpinachTrimSection(viewModel: SpinachViewModel) {
 private fun SpinachBottomActionSection(viewModel: SpinachViewModel) {
     val hairline = SurfaceMaterial.thin.hairline
     val progress = viewModel.exportProgress
+    val addResolution = viewModel.addClipsResolution
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -600,6 +707,48 @@ private fun SpinachBottomActionSection(viewModel: SpinachViewModel) {
                     style = TurnipTheme.typography.subheadline.weight(FontWeight.SemiBold),
                     color = Color.White,
                 )
+            }
+        } else if (addResolution != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = addResolution.statusTitle,
+                        style = TurnipTheme.typography.subheadline.weight(FontWeight.Medium),
+                        color = Color.White,
+                    )
+                    val fraction = addResolution.downloadProgress
+                    if (fraction != null) {
+                        LinearProgressIndicator(
+                            progress = { fraction.toFloat().coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = SpinachGreen,
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = viewModel::cancelAddClips,
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("spinach-cancel-add-clips"),
+                ) {
+                    Text(
+                        text = "Cancel",
+                        style = TurnipTheme.typography.subheadline.weight(FontWeight.SemiBold),
+                        color = Color.White,
+                    )
+                }
             }
         } else {
             Button(

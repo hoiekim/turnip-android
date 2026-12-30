@@ -413,6 +413,7 @@ fun RootTabView(modifier: Modifier = Modifier) {
                         MainTab.profile -> ProfileView(
                             library = ClipLibrary.shared,
                             vocabulary = VocabularyStore.shared,
+                            videoLibrary = viewModel,
                             path = profilePath,
                             onPathChange = { profilePath = it },
                             openSettings = openSettings,
