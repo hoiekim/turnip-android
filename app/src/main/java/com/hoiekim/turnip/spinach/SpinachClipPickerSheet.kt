@@ -33,10 +33,13 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,8 +77,10 @@ fun SpinachClipPickerSheet(
     val scope = rememberCoroutineScope()
     val selectedIdentifiers = remember { mutableStateListOf<String>() }
     val pickedThumbnails = remember { mutableStateMapOf<String, Bitmap>() }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     fun dismiss() {
+        if (isSubmitting) return
         scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
 
@@ -97,8 +102,11 @@ fun SpinachClipPickerSheet(
         ) {
             PickerHeader(
                 selectedCount = selectedIdentifiers.size,
+                isSubmitting = isSubmitting,
                 onCancel = ::dismiss,
                 onAdd = {
+                    if (isSubmitting || selectedIdentifiers.isEmpty()) return@PickerHeader
+                    isSubmitting = true
                     val ids = selectedIdentifiers.toList()
                     val thumbs = pickedThumbnails.toMap()
                     scope.launch { sheetState.hide() }.invokeOnCompletion {
@@ -187,11 +195,12 @@ fun SpinachClipPickerSheet(
 @Composable
 private fun PickerHeader(
     selectedCount: Int,
+    isSubmitting: Boolean,
     onCancel: () -> Unit,
     onAdd: () -> Unit,
 ) {
-    val canAdd = selectedCount > 0
-    val addTitle = if (canAdd) "Add ($selectedCount)" else "Add"
+    val canAdd = selectedCount > 0 && !isSubmitting
+    val addTitle = if (selectedCount > 0) "Add ($selectedCount)" else "Add"
     Row(
         modifier = Modifier
             .fillMaxWidth()
