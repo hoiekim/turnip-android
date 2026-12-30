@@ -13,6 +13,7 @@ import com.hoiekim.turnip.foundation.AppDirectories
 import com.hoiekim.turnip.foundation.AppEnvironment
 import com.hoiekim.turnip.foundation.TimeInterval
 import com.hoiekim.turnip.foundation.uuidString
+import com.hoiekim.turnip.home.PhotoVideoResolver
 import com.hoiekim.turnip.media.AVURLAsset
 import com.hoiekim.turnip.settings.TurnipSettingsStore
 import com.hoiekim.turnip.trickdetection.ClipDurationFormatter
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -138,7 +140,7 @@ class ExoSpinachPlayer(
  */
 class SpinachViewModel(
     initialClips: List<SpinachClip>,
-    private val sourceAssets: Map<UUID, AVURLAsset> = emptyMap(),
+    sourceAssets: Map<UUID, AVURLAsset> = emptyMap(),
     private val player: SpinachPlayer? = null,
     private val exportPatch: suspend (
         segments: List<SpinachExportSegment>,
@@ -170,6 +172,9 @@ class SpinachViewModel(
         sourceAssets = session.sources.associate { it.id to it.asset },
         player = player,
     )
+
+    private val sourceAssets: MutableMap<UUID, AVURLAsset> = sourceAssets.toMutableMap()
+    private val addedSourceAssets: MutableList<AVURLAsset> = mutableListOf()
 
     var clips: List<SpinachClip> by mutableStateOf(initialClips)
         private set
@@ -208,6 +213,11 @@ class SpinachViewModel(
     var isSavingToGallery: Boolean by mutableStateOf(false)
         private set
 
+    var addClipsResolution: SpinachResolutionProgress? by mutableStateOf(null)
+        private set
+
+    var addClipsErrorMessage: String? by mutableStateOf(null)
+
     var savedNoticeVisible: Boolean by mutableStateOf(false)
 
     var errorMessage: String? by mutableStateOf(null)
@@ -223,7 +233,9 @@ class SpinachViewModel(
 
     private var pollJob: Job? = null
     private var exportJob: Job? = null
+    private var addClipsJob: Job? = null
     private var resumePlayingAfterTrim = true
+    private var resumePlayingAfterPicker = false
 
     // MARK: - Derived state
 
@@ -263,14 +275,22 @@ class SpinachViewModel(
     val isExporting: Boolean
         get() = exportProgress != null || isSavingToGallery
 
+    val isAddingClips: Boolean
+        get() = addClipsResolution != null
+
+    val canAddClips: Boolean
+        get() = !isExporting && !isAddingClips && !isTrimming
+
     val canRemoveSelectedClip: Boolean
-        get() = clips.size > 1 && selectedClipIndex != null && !isExporting
+        get() = clips.size > 1 && selectedClipIndex != null && !isExporting && !isAddingClips
 
     val canMoveSelectedClipLeft: Boolean
-        get() = (selectedClipIndex ?: 0) > 0 && !isExporting
+        get() = (selectedClipIndex ?: 0) > 0 && !isExporting && !isAddingClips
 
     val canMoveSelectedClipRight: Boolean
-        get() = selectedClipIndex?.let { it < clips.lastIndex } == true && !isExporting
+        get() = selectedClipIndex?.let { it < clips.lastIndex } == true && !isExporting && !isAddingClips
+
+    fun sourceAsset(clipID: UUID): AVURLAsset? = sourceAssets[clipID]
 
     val summaryLabel: String
         get() {
@@ -302,8 +322,18 @@ class SpinachViewModel(
     fun close() {
         pollJob?.cancel()
         exportJob?.cancel()
+        addClipsJob?.cancel()
         player?.release()
+        cleanupAddedTemporaryExports()
         scope.cancel()
+    }
+
+    /** Deletes temporary composition exports created for clips added after the session started. */
+    fun cleanupAddedTemporaryExports() {
+        for (asset in addedSourceAssets) {
+            PhotoVideoResolver.deleteTemporaryExport(asset.url)
+        }
+        addedSourceAssets.clear()
     }
 
     // MARK: - Editing actions
@@ -320,7 +350,7 @@ class SpinachViewModel(
     }
 
     fun setRangeScope(scope: SpinachRangeScope) {
-        if (scope == rangeScopeState) return
+        if (isExporting || isAddingClips || scope == rangeScopeState) return
         rangeScopeState = scope
         if (scope == SpinachRangeScope.all) {
             sharedWindow = SpinachClip.clampedWindow(
@@ -332,6 +362,7 @@ class SpinachViewModel(
     }
 
     fun trimStart(newStart: TimeInterval): TimeInterval {
+        if (isExporting || isAddingClips) return activeWindow.startTime
         beginTrimIfNeeded()
         return when (rangeScope) {
             SpinachRangeScope.single -> {
@@ -357,6 +388,7 @@ class SpinachViewModel(
     }
 
     fun trimEnd(newEnd: TimeInterval): TimeInterval {
+        if (isExporting || isAddingClips) return activeWindow.endTime
         beginTrimIfNeeded()
         return when (rangeScope) {
             SpinachRangeScope.single -> {
@@ -388,6 +420,7 @@ class SpinachViewModel(
     }
 
     fun resetRange() {
+        if (isExporting || isAddingClips) return
         when (rangeScope) {
             SpinachRangeScope.single -> {
                 val index = selectedClipIndex ?: return
@@ -442,6 +475,131 @@ class SpinachViewModel(
         rebuildPreview(seekToIndex = selectedClipIndex ?: 0, autoPlay = isPlaying)
     }
 
+    /** Appends newly resolved source clips, tracks their temporary exports for cleanup, and selects the first added. */
+    fun appendSources(newSources: List<SpinachSourceClip>) {
+        if (newSources.isEmpty()) return
+        val newClips = newSources.map { source ->
+            SpinachClip.create(
+                id = source.id,
+                assetIdentifier = source.assetIdentifier,
+                sourceDuration = source.sourceDuration,
+                displaySize = source.displaySize,
+                hasAudio = source.hasAudio,
+            )
+        }
+        val newAssets = newSources.associate { it.id to it.asset }
+        addedSourceAssets += newSources.map { it.asset }
+        appendClips(newClips, newAssets)
+    }
+
+    /**
+     * Pure clip-append mutation: adds [newClips] to the sequence, applies the active shared trim window when in
+     * [SpinachRangeScope.all] with a non-full window (or expands [sharedWindow] if untrimmed), selects the first
+     * added clip, and rebuilds the preview.
+     */
+    fun appendClips(newClips: List<SpinachClip>, assets: Map<UUID, AVURLAsset> = emptyMap()) {
+        if (newClips.isEmpty() || isExporting || isTrimming) return
+        val oldMaxDuration = maxSourceDuration
+        val wasFullSharedWindow = sharedWindow.startTime == 0.0 &&
+            abs(sharedWindow.endTime - oldMaxDuration) < 0.001
+        val preparedClips = if (rangeScope == SpinachRangeScope.all && !wasFullSharedWindow) {
+            newClips.map { clip ->
+                clip.copy(
+                    window = SpinachClip.clampedWindow(
+                        requestedStart = sharedWindow.startTime,
+                        requestedEnd = sharedWindow.endTime,
+                        duration = clip.sourceDuration,
+                    ),
+                )
+            }
+        } else {
+            newClips
+        }
+
+        val firstAddedIndex = clips.size
+        clips = clips + preparedClips
+        sourceAssets.putAll(assets)
+        if (wasFullSharedWindow) {
+            sharedWindow = TrickWindow(0.0, maxSourceDuration)
+        }
+
+        val firstAdded = clips[firstAddedIndex]
+        selectedClipID = firstAdded.id
+        activePlaybackClipIndex = firstAddedIndex
+        playbackTime = firstAdded.window.startTime
+        rebuildPreview(seekToIndex = firstAddedIndex, autoPlay = isPlaying)
+    }
+
+    /** Resolves [identifiers] via [resolve] and appends the resulting clips to the montage. */
+    fun addClips(
+        identifiers: List<String>,
+        resolve: suspend (
+            identifiers: List<String>,
+            onProgress: (SpinachResolutionProgress) -> Unit,
+        ) -> List<SpinachSourceClip>,
+    ) {
+        if (identifiers.isEmpty() || !canAddClips) return
+        val shouldResumePlayback = resumePlayingAfterPicker || isPlaying
+        resumePlayingAfterPicker = false
+        if (isPlaying) {
+            isPlaying = false
+            player?.setPlaying(false)
+        }
+        addClipsErrorMessage = null
+        addClipsResolution = SpinachResolutionProgress(currentIndex = 0, totalCount = identifiers.size)
+        addClipsJob = scope.launch {
+            try {
+                val resolved = resolve(identifiers) { progress ->
+                    addClipsResolution = progress
+                }
+                if (!isActive) {
+                    for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                    restorePlaybackIfNeeded(shouldResumePlayback)
+                    return@launch
+                }
+                if (resolved.isEmpty()) {
+                    addClipsErrorMessage = "Selected videos are no longer available."
+                    restorePlaybackIfNeeded(shouldResumePlayback)
+                    return@launch
+                }
+                isPlaying = shouldResumePlayback
+                appendSources(resolved)
+            } catch (_: CancellationException) {
+                restorePlaybackIfNeeded(shouldResumePlayback)
+            } catch (error: Exception) {
+                addClipsErrorMessage = error.localizedMessage ?: error.toString()
+                restorePlaybackIfNeeded(shouldResumePlayback)
+            } finally {
+                addClipsResolution = null
+                addClipsJob = null
+            }
+        }
+    }
+
+    fun cancelAddClips() {
+        addClipsJob?.cancel()
+    }
+
+    fun pauseForPicker() {
+        resumePlayingAfterPicker = isPlaying
+        if (isPlaying) {
+            isPlaying = false
+            player?.setPlaying(false)
+        }
+    }
+
+    fun resumeAfterPickerCancelled() {
+        val shouldResume = resumePlayingAfterPicker
+        resumePlayingAfterPicker = false
+        restorePlaybackIfNeeded(shouldResume)
+    }
+
+    private fun restorePlaybackIfNeeded(shouldResume: Boolean) {
+        if (!shouldResume || isExporting || isTrimming) return
+        isPlaying = true
+        player?.setPlaying(true)
+    }
+
     fun toggleAudio() {
         includeAudio = !includeAudio
         player?.setMuted(!includeAudio)
@@ -455,7 +613,7 @@ class SpinachViewModel(
     // MARK: - Export & Save
 
     fun saveCollage() {
-        if (isExporting || clips.isEmpty()) return
+        if (isExporting || isAddingClips || clips.isEmpty()) return
         val segments = buildExportSegments()
         if (segments.size != clips.size) {
             errorMessage = SpinachExportError.NoVideoTrack.message

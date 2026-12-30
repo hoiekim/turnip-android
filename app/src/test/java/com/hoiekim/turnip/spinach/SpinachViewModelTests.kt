@@ -144,4 +144,88 @@ class SpinachViewModelTests {
         assertTrue(viewModel.savedNoticeVisible)
         assertNull(viewModel.errorMessage)
     }
+
+    @Test
+    fun testAppendClipsSelectsFirstAddedAndExpandsUntrimmedSharedWindow() {
+        val first = SpinachClip.create(assetIdentifier = "a", sourceDuration = 3.0)
+        val second = SpinachClip.create(assetIdentifier = "b", sourceDuration = 4.0)
+        val viewModel = SpinachViewModel(initialClips = listOf(first, second))
+
+        val third = SpinachClip.create(assetIdentifier = "c", sourceDuration = 7.0)
+        val fourth = SpinachClip.create(assetIdentifier = "d", sourceDuration = 2.5)
+        viewModel.appendClips(listOf(third, fourth))
+
+        assertEquals(listOf("a", "b", "c", "d"), viewModel.clips.map { it.assetIdentifier })
+        assertEquals(third.id, viewModel.selectedClipID)
+        assertEquals(2, viewModel.activePlaybackClipIndex)
+        assertEquals(TrickWindow(0.0, 7.0), viewModel.sharedWindow)
+        assertEquals(TrickWindow(0.0, 7.0), viewModel.clips[2].window)
+        assertEquals(TrickWindow(0.0, 2.5), viewModel.clips[3].window)
+    }
+
+    @Test
+    fun testAppendClipsInAllScopeAppliesActiveSharedWindow() {
+        val first = SpinachClip.create(assetIdentifier = "a", sourceDuration = 5.0)
+        val second = SpinachClip.create(assetIdentifier = "b", sourceDuration = 6.0)
+        val viewModel = SpinachViewModel(initialClips = listOf(first, second))
+
+        viewModel.setRangeScope(SpinachRangeScope.all)
+        viewModel.trimStart(1.0)
+        viewModel.trimEnd(3.0)
+        viewModel.finishTrim()
+
+        val shortAdded = SpinachClip.create(assetIdentifier = "short", sourceDuration = 2.0)
+        val longAdded = SpinachClip.create(assetIdentifier = "long", sourceDuration = 8.0)
+        viewModel.appendClips(listOf(shortAdded, longAdded))
+
+        assertEquals(4, viewModel.clips.size)
+        assertEquals(shortAdded.id, viewModel.selectedClipID)
+        assertEquals(1.0, viewModel.sharedWindow.startTime, 1e-6)
+        assertEquals(3.0, viewModel.sharedWindow.endTime, 1e-6)
+        assertEquals(1.0, viewModel.clips[2].window.startTime, 1e-6)
+        assertEquals(2.0, viewModel.clips[2].window.endTime, 1e-6)
+        assertEquals(1.0, viewModel.clips[3].window.startTime, 1e-6)
+        assertEquals(3.0, viewModel.clips[3].window.endTime, 1e-6)
+    }
+
+    @Test
+    fun testAddClipsResolvesAppendsAndIncludesNewClipsInExport() = runTest {
+        val first = SpinachClip.create(assetIdentifier = "a", sourceDuration = 2.0)
+        val dummyAsset = AVURLAsset(File("/dev/null"))
+        val addedSource = SpinachSourceClip(
+            assetIdentifier = "b",
+            asset = dummyAsset,
+            sourceDuration = 4.0,
+            displaySize = com.hoiekim.turnip.foundation.CGSize(1080.0, 1920.0),
+            hasAudio = true,
+        )
+        var exportedCount = 0
+
+        val viewModel = SpinachViewModel(
+            initialClips = listOf(first),
+            sourceAssets = mapOf(first.id to dummyAsset),
+            exportPatch = { segments, _, directory, _ ->
+                exportedCount = segments.size
+                directory.mkdirs()
+                val out = File(directory, "patched.mp4")
+                out.writeText("mp4")
+                out
+            },
+            scope = this,
+        )
+
+        viewModel.addClips(listOf("b")) { _, onProgress ->
+            onProgress(SpinachResolutionProgress(currentIndex = 0, totalCount = 1))
+            listOf(addedSource)
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(first.id, addedSource.id), viewModel.clips.map { it.id })
+        assertEquals(addedSource.id, viewModel.selectedClipID)
+        assertNull(viewModel.addClipsErrorMessage)
+
+        viewModel.saveCollage()
+        advanceUntilIdle()
+        assertEquals(2, exportedCount)
+    }
 }

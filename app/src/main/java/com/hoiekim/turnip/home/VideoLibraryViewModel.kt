@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -670,52 +671,91 @@ class VideoLibraryViewModel(
         errorMessage = null
         spinachResolution = SpinachResolutionProgress(currentIndex = 0, totalCount = requestedIds.size)
         spinachResolveTask = scope.launch {
-            val resolved = mutableListOf<SpinachSourceClip>()
             try {
                 val orderedAssets = resolveSelectedAssets(requestedIds)
                 if (orderedAssets.size < 2) {
                     errorMessage = "Select at least two available videos to patch together."
                     return@launch
                 }
-                for ((index, asset) in orderedAssets.withIndex()) {
-                    if (!isActive) throw CancellationException()
-                    spinachResolution = SpinachResolutionProgress(
-                        currentIndex = index,
-                        totalCount = orderedAssets.size,
-                    )
-                    val uri = resolver.resolve(asset) { progress ->
-                        scope.launch {
-                            val current = spinachResolution ?: return@launch
-                            if (current.currentIndex != index) return@launch
-                            if (current.phase == ResolutionProgress.Exporting &&
-                                progress is ResolutionProgress.Downloading
-                            ) {
-                                return@launch
-                            }
-                            spinachResolution = current.copy(phase = progress)
-                        }
-                    }
-                    if (!isActive) {
-                        PhotoVideoResolver.deleteTemporaryExport(uri)
-                        throw CancellationException()
-                    }
-                    val avAsset = AVURLAsset(uri)
-                    resolved += makeSpinachSourceClip(asset, avAsset)
+                val resolved = resolveSpinachAssets(orderedAssets) { progress ->
+                    spinachResolution = progress
                 }
                 if (!isActive) {
                     for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
                     return@launch
                 }
-                spinachSession = SpinachSession(sources = resolved.toList())
+                spinachSession = SpinachSession(sources = resolved)
             } catch (_: CancellationException) {
-                for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+                // Cancelled by user; partial temporary exports already cleaned up.
             } catch (error: Exception) {
-                for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
                 errorMessage = describe(error)
             } finally {
                 spinachResolution = null
                 spinachResolveTask = null
             }
+        }
+    }
+
+    /**
+     * Resolves an arbitrary ordered list of gallery video identifiers into [SpinachSourceClip]s, reporting per-clip
+     * progress via [onProgress]. Used when appending more clips inside an already-open Spinach editor session.
+     */
+    suspend fun resolveSpinachClips(
+        identifiers: List<String>,
+        onProgress: (SpinachResolutionProgress) -> Unit,
+    ): List<SpinachSourceClip> {
+        val orderedAssets = resolveSelectedAssets(identifiers)
+        if (orderedAssets.isEmpty()) return emptyList()
+        return resolveSpinachAssets(orderedAssets, onProgress)
+    }
+
+    private suspend fun resolveSpinachAssets(
+        orderedAssets: List<MediaAsset>,
+        onProgress: (SpinachResolutionProgress) -> Unit,
+    ): List<SpinachSourceClip> = coroutineScope {
+        val resolved = mutableListOf<SpinachSourceClip>()
+        try {
+            for ((index, asset) in orderedAssets.withIndex()) {
+                if (!isActive) throw CancellationException()
+                var latest = SpinachResolutionProgress(
+                    currentIndex = index,
+                    totalCount = orderedAssets.size,
+                )
+                var finished = false
+                onProgress(latest)
+                val uri = try {
+                    resolver.resolve(asset) { progress ->
+                        scope.launch {
+                            if (finished) return@launch
+                            if (latest.phase == ResolutionProgress.Exporting &&
+                                progress is ResolutionProgress.Downloading
+                            ) {
+                                return@launch
+                            }
+                            latest = latest.copy(phase = progress)
+                            onProgress(latest)
+                        }
+                    }
+                } finally {
+                    finished = true
+                }
+                if (!isActive) {
+                    PhotoVideoResolver.deleteTemporaryExport(uri)
+                    throw CancellationException()
+                }
+                val avAsset = AVURLAsset(uri)
+                resolved += makeSpinachSourceClip(asset, avAsset)
+            }
+            if (!isActive) {
+                throw CancellationException()
+            }
+            resolved.toList()
+        } catch (error: CancellationException) {
+            for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+            throw error
+        } catch (error: Exception) {
+            for (source in resolved) PhotoVideoResolver.deleteTemporaryExport(source.asset.url)
+            throw error
         }
     }
 

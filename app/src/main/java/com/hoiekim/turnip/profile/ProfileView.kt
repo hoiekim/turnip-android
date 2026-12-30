@@ -111,6 +111,7 @@ import com.hoiekim.turnip.foundation.CGFloat
 import com.hoiekim.turnip.foundation.KeyValueStore
 import com.hoiekim.turnip.home.HomeHeader
 import com.hoiekim.turnip.home.SettingsToolbarButton
+import com.hoiekim.turnip.home.VideoLibraryViewModel
 import com.hoiekim.turnip.home.WordmarkNavigationBar
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -154,6 +155,7 @@ sealed class ProfileRoute {
 fun ProfileView(
     library: ClipLibrary,
     vocabulary: VocabularyStore,
+    videoLibrary: VideoLibraryViewModel,
     path: List<ProfileRoute>,
     onPathChange: (List<ProfileRoute>) -> Unit,
     openSettings: () -> Unit,
@@ -241,6 +243,7 @@ fun ProfileView(
                     scope = route.value,
                     library = library,
                     vocabulary = vocabulary,
+                    videoLibrary = videoLibrary,
                     open = { id, among -> push(ProfileRoute.Clip(id, among)) },
                     close = closer(depth),
                     shape = screenShape,
