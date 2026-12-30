@@ -107,7 +107,11 @@ fun SpinachClipPickerSheet(
                 },
             )
             HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-            if (libraryViewModel.videos.isEmpty()) {
+            if (!libraryViewModel.hasLoaded) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(color = Color.White)
+                }
+            } else if (libraryViewModel.videos.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,

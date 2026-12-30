@@ -493,6 +493,7 @@ private fun AddClipCard(
 
 @Composable
 private fun SpinachScopeAndActionsRow(viewModel: SpinachViewModel) {
+    val isBusy = viewModel.isExporting || viewModel.isAddingClips
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -511,12 +512,14 @@ private fun SpinachScopeAndActionsRow(viewModel: SpinachViewModel) {
             ScopeChip(
                 title = clipLabel,
                 selected = viewModel.rangeScope == SpinachRangeScope.single,
+                enabled = !isBusy,
                 tag = "spinach-scope-single",
                 onClick = { viewModel.setRangeScope(SpinachRangeScope.single) },
             )
             ScopeChip(
                 title = "All Clips",
                 selected = viewModel.rangeScope == SpinachRangeScope.all,
+                enabled = !isBusy,
                 tag = "spinach-scope-all",
                 onClick = { viewModel.setRangeScope(SpinachRangeScope.all) },
             )
@@ -540,7 +543,7 @@ private fun SpinachScopeAndActionsRow(viewModel: SpinachViewModel) {
             CompactActionButton(
                 icon = Icons.Outlined.Refresh,
                 label = "Reset trim range",
-                enabled = !viewModel.isExporting && !viewModel.isAddingClips,
+                enabled = !isBusy,
                 tag = "spinach-reset-range",
                 onClick = viewModel::resetRange,
             )
@@ -562,14 +565,22 @@ private fun SpinachScopeAndActionsRow(viewModel: SpinachViewModel) {
 private fun ScopeChip(
     title: String,
     selected: Boolean,
+    enabled: Boolean,
     tag: String,
     onClick: () -> Unit,
 ) {
+    val activeAlpha = if (enabled) 1f else 0.45f
     Box(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (selected) SpinachGreen else Color.Transparent, CircleShape)
-            .clickable(interactionSource = null, indication = ripple(), role = Role.Button, onClick = onClick)
+            .background(if (selected) SpinachGreen.copy(alpha = activeAlpha) else Color.Transparent, CircleShape)
+            .clickable(
+                enabled = enabled,
+                interactionSource = null,
+                indication = ripple(),
+                role = Role.Button,
+                onClick = onClick,
+            )
             .heightIn(min = 32.dp)
             .padding(horizontal = 12.dp)
             .semantics { this.selected = selected }
@@ -579,7 +590,7 @@ private fun ScopeChip(
         Text(
             text = title,
             style = TurnipTheme.typography.caption.weight(FontWeight.SemiBold),
-            color = if (selected) Color.Black else Color.White,
+            color = (if (selected) Color.Black else Color.White).copy(alpha = activeAlpha),
         )
     }
 }
@@ -625,6 +636,7 @@ private fun CompactActionButton(
 
 @Composable
 private fun SpinachTrimSection(viewModel: SpinachViewModel) {
+    val isBusy = viewModel.isExporting || viewModel.isAddingClips
     val centerLabel = when (viewModel.rangeScope) {
         SpinachRangeScope.single -> ClipDurationFormatter.string(viewModel.selectedClip?.trimmedDuration ?: 0.0)
         SpinachRangeScope.all -> {
@@ -643,7 +655,7 @@ private fun SpinachTrimSection(viewModel: SpinachViewModel) {
             window = viewModel.activeWindow,
             playbackTime = viewModel.playbackTime,
             centerLabel = centerLabel,
-            accentColor = SpinachGreen,
+            accentColor = if (isBusy) SpinachGreen.copy(alpha = 0.45f) else SpinachGreen,
             isTrimming = viewModel.isTrimming,
             onTrimStart = viewModel::trimStart,
             onTrimEnd = viewModel::trimEnd,

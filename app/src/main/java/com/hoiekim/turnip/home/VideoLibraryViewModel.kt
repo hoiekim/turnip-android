@@ -721,17 +721,23 @@ class VideoLibraryViewModel(
                     currentIndex = index,
                     totalCount = orderedAssets.size,
                 )
+                var finished = false
                 onProgress(latest)
-                val uri = resolver.resolve(asset) { progress ->
-                    scope.launch {
-                        if (latest.phase == ResolutionProgress.Exporting &&
-                            progress is ResolutionProgress.Downloading
-                        ) {
-                            return@launch
+                val uri = try {
+                    resolver.resolve(asset) { progress ->
+                        scope.launch {
+                            if (finished) return@launch
+                            if (latest.phase == ResolutionProgress.Exporting &&
+                                progress is ResolutionProgress.Downloading
+                            ) {
+                                return@launch
+                            }
+                            latest = latest.copy(phase = progress)
+                            onProgress(latest)
                         }
-                        latest = latest.copy(phase = progress)
-                        onProgress(latest)
                     }
+                } finally {
+                    finished = true
                 }
                 if (!isActive) {
                     PhotoVideoResolver.deleteTemporaryExport(uri)

@@ -350,7 +350,7 @@ class SpinachViewModel(
     }
 
     fun setRangeScope(scope: SpinachRangeScope) {
-        if (scope == rangeScopeState) return
+        if (isExporting || isAddingClips || scope == rangeScopeState) return
         rangeScopeState = scope
         if (scope == SpinachRangeScope.all) {
             sharedWindow = SpinachClip.clampedWindow(
@@ -362,6 +362,7 @@ class SpinachViewModel(
     }
 
     fun trimStart(newStart: TimeInterval): TimeInterval {
+        if (isExporting || isAddingClips) return activeWindow.startTime
         beginTrimIfNeeded()
         return when (rangeScope) {
             SpinachRangeScope.single -> {
@@ -387,6 +388,7 @@ class SpinachViewModel(
     }
 
     fun trimEnd(newEnd: TimeInterval): TimeInterval {
+        if (isExporting || isAddingClips) return activeWindow.endTime
         beginTrimIfNeeded()
         return when (rangeScope) {
             SpinachRangeScope.single -> {
@@ -418,6 +420,7 @@ class SpinachViewModel(
     }
 
     fun resetRange() {
+        if (isExporting || isAddingClips) return
         when (rangeScope) {
             SpinachRangeScope.single -> {
                 val index = selectedClipIndex ?: return
