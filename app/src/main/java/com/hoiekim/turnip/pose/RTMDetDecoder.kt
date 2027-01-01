@@ -31,7 +31,14 @@ object RTMDetDecoder {
     val stdBGR = floatArrayOf(57.375f, 57.12f, 58.395f)
 
     const val defaultScoreThreshold = 0.3f
-    const val nmsIoUThreshold = 0.6f
+    const val nmsIoUThreshold = 0.45f
+    /**
+     * Suppresses nested sub-boxes (for example, a torso or leg crop inside a full-body box) when both containment and
+     * [nmsContainmentMinIoU] are exceeded; the IoU floor keeps small background bystanders occluded by a foreground
+     * athlete.
+     */
+    const val nmsContainmentThreshold = 0.75f
+    const val nmsContainmentMinIoU = 0.15f
     const val maxPeople = DetectedPerson.maximumCount
 
     /** Uniform scale for top-left letterbox into a `size × size` square. */
@@ -73,8 +80,8 @@ object RTMDetDecoder {
     }
 
     /**
-     * Filters pre-NMS `[1, 2100, 4]` xyxy boxes and `[1, 2100, 1]` sigmoid scores, runs greedy NMS, caps at
-     * [maxPeople], and un-letterboxes boxes back to upright source-frame pixels.
+     * Filters pre-NMS `[1, 2100, 4]` xyxy boxes and `[1, 2100, 1]` sigmoid scores, runs greedy NMS (with nested-box
+     * containment suppression), caps at [maxPeople], and un-letterboxes boxes back to upright source-frame pixels.
      */
     fun decode(
         boxes: List<Float>,
@@ -82,6 +89,8 @@ object RTMDetDecoder {
         letterboxRatio: Double,
         scoreThreshold: Float = defaultScoreThreshold,
         iouThreshold: Float = nmsIoUThreshold,
+        containmentThreshold: Float = nmsContainmentThreshold,
+        containmentMinIoU: Float = nmsContainmentMinIoU,
         maxPeople: Int = RTMDetDecoder.maxPeople,
     ): List<RTMDetDetection> {
         if (boxes.size != scores.size * 4) {
@@ -116,7 +125,11 @@ object RTMDetDecoder {
         val kept = ArrayList<RTMDetDetection>(minOf(maxPeople, candidates.size))
         for (candidate in candidates) {
             if (kept.size >= maxPeople) break
-            val suppressed = kept.any { iou(it.box, candidate.box) > iouThreshold }
+            val suppressed = kept.any { existing ->
+                val boxIoU = iou(existing.box, candidate.box)
+                boxIoU > iouThreshold ||
+                    (boxIoU > containmentMinIoU && containment(existing.box, candidate.box) > containmentThreshold)
+            }
             if (!suppressed) {
                 kept.add(candidate)
             }
@@ -135,5 +148,19 @@ object RTMDetDecoder {
         if (interArea <= 0.0) return 0f
         val unionArea = first.width * first.height + second.width * second.height - interArea
         return if (unionArea > 0.0) (interArea / unionArea).toFloat() else 0f
+    }
+
+    /** Intersection over the smaller box's area (`inter / min(area1, area2)`). */
+    fun containment(first: CGRect, second: CGRect): Float {
+        val left = maxOf(first.minX, second.minX)
+        val top = maxOf(first.minY, second.minY)
+        val right = minOf(first.maxX, second.maxX)
+        val bottom = minOf(first.maxY, second.maxY)
+        val interWidth = maxOf(0.0, right - left)
+        val interHeight = maxOf(0.0, bottom - top)
+        val interArea = interWidth * interHeight
+        if (interArea <= 0.0) return 0f
+        val minArea = minOf(first.width * first.height, second.width * second.height)
+        return if (minArea > 0.0) (interArea / minArea).toFloat() else 0f
     }
 }

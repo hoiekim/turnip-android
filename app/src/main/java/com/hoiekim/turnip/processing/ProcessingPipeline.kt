@@ -491,18 +491,12 @@ class ProcessingPipeline(
                 clips = found.clips, poseFrames = primary, windowEmbeddings = listOfNotNull(found.embeddings),
             )
         }
-        val clips = mutableListOf<ProcessedClip>()
-        val people = mutableListOf<PoseTrack>()
-        val embeddings = mutableListOf<WindowEmbeddings>()
-        for (track in personTracker.tracks(frames.asSequence(), renderedPixelSize)) {
-            val found = proposeClips(track.frames, track.id, renderedPixelSize, duration, proposer)
-            if (found.clips.isEmpty()) continue
-            people += track
-            clips += found.clips
-            embeddings += listOfNotNull(found.embeddings)
-        }
-        return DetectedClips(
-            clips = clips.sortedWith(clipOrder), poseFrames = primary, people = people, windowEmbeddings = embeddings,
+        return detectEveryone(
+            tracks = personTracker.tracks(frames.asSequence(), renderedPixelSize),
+            poseFrames = primary,
+            renderedPixelSize = renderedPixelSize,
+            duration = duration,
+            proposer = proposer,
         )
     }
 
@@ -545,19 +539,43 @@ class ProcessingPipeline(
             val clips = heuristicClips(frames, samples, renderedPixelSize, duration)
             return DetectedClips(clips = clips, poseFrames = poseFrames, windowEmbeddings = emptyList())
         }
+        return detectEveryone(
+            tracks = personTracker.tracks(frames(), renderedPixelSize),
+            poseFrames = poseFrames,
+            renderedPixelSize = renderedPixelSize,
+            duration = duration,
+            proposer = proposer,
+        )
+    }
+
+    /**
+     * Runs proposal per track, suppresses cross-track duplicates covering the same trick in both time and pose space,
+     * and retains only the tracks (and embeddings) that still own a clip.
+     */
+    private fun detectEveryone(
+        tracks: List<PoseTrack>,
+        poseFrames: List<PoseFrameResult>,
+        renderedPixelSize: CGSize,
+        duration: TimeInterval?,
+        proposer: TrickProposer?,
+    ): DetectedClips {
         val clips = mutableListOf<ProcessedClip>()
         val people = mutableListOf<PoseTrack>()
         val embeddings = mutableListOf<WindowEmbeddings>()
-        for (track in personTracker.tracks(frames(), renderedPixelSize)) {
+        for (track in tracks) {
             val found = proposeClips(track.frames, track.id, renderedPixelSize, duration, proposer)
             if (found.clips.isEmpty()) continue
             people += track
             clips += found.clips
             embeddings += listOfNotNull(found.embeddings)
         }
+        val survivingClips = deduplicateAcrossTracks(clips = clips, people = people)
+        val survivingIDs = survivingClips.mapNotNull { it.personID }.toSet()
         return DetectedClips(
-            clips = clips.sortedWith(clipOrder), poseFrames = poseFrames, people = people,
-            windowEmbeddings = embeddings,
+            clips = survivingClips,
+            poseFrames = poseFrames,
+            people = people.filter { it.id in survivingIDs },
+            windowEmbeddings = embeddings.filter { it.personID in survivingIDs },
         )
     }
 
@@ -695,6 +713,27 @@ class ProcessingPipeline(
         private val clipOrder: Comparator<ProcessedClip> =
             compareBy<ProcessedClip>({ it.window.startTime }, { it.personID ?: -1 })
 
+        /**
+         * Suppresses duplicate clips from different tracks that cover the same trick in both time and located pose
+         * space (for example, after a track split or bystander handoff mid-trick), while preserving simultaneous
+         * tricks by spatially distinct people.
+         */
+        fun deduplicateAcrossTracks(clips: List<ProcessedClip>, people: List<PoseTrack>): List<ProcessedClip> {
+            if (clips.size <= 1) return clips.sortedWith(clipOrder)
+            val tracksByID = people.associate { it.id to it.frames }
+            val footprints = clips.map { clip -> ClipFootprint(clip, clip.personID?.let { tracksByID[it] }) }
+            val ranked = footprints.indices.sortedWith { a, b -> footprints[a].compareRank(footprints[b]) }
+
+            val kept = mutableListOf<Int>()
+            for (index in ranked) {
+                val candidate = footprints[index]
+                if (kept.none { footprints[it].suppresses(candidate) }) {
+                    kept.add(index)
+                }
+            }
+            return kept.map { clips[it] }.sortedWith(clipOrder)
+        }
+
         /** Loads the active pose engine once, then answers each frame with everyone it found. */
         private val defaultInference: InferenceFactory = {
             val model = PoseEngineLoader.load()
@@ -789,5 +828,115 @@ class ProgressReportClock(private val minimumInterval: TimeInterval = 0.1) {
     companion object {
         /** `ProcessInfo.systemUptime`: a monotonic clock in seconds. */
         fun systemUptime(): TimeInterval = System.nanoTime() / 1e9
+    }
+}
+
+/**
+ * Time window and located-pose footprint of one [ProcessedClip], used by [ProcessingPipeline.deduplicateAcrossTracks]
+ * to identify duplicate clips of the same trick across different tracks without collapsing simultaneous tricks by
+ * spatially distinct people.
+ */
+private class ClipFootprint(clip: ProcessedClip, trackFrames: List<PoseFrameResult>?) {
+    val personID: Int? = clip.personID
+    val window: TrickWindow = clip.window
+    val duration: TimeInterval = maxOf(0.0, clip.window.endTime - clip.window.startTime)
+    val confidence: Float = clip.confidence ?: 0f
+    val inWindowFrames: List<PoseFrameResult> = (trackFrames ?: emptyList()).filter {
+        it.timestamp >= clip.window.startTime && it.timestamp <= clip.window.endTime
+    }
+    val locatedFrames: Int = inWindowFrames.count { it.usableKeypointCount >= MotionSignalBuilder.minimumSharedJoints }
+    val poseBox: NormalizedRect? = poseBox(inWindowFrames)
+
+    /**
+     * Comparator order (negative means `this` outranks [other]): prefers the track that actually followed the athlete
+     * through the trick (more usable frames, then longer coverage, then higher confidence), with deterministic
+     * tie-breaking.
+     */
+    fun compareRank(other: ClipFootprint): Int {
+        if (locatedFrames != other.locatedFrames) return other.locatedFrames.compareTo(locatedFrames)
+        if (duration != other.duration) return other.duration.compareTo(duration)
+        if (confidence != other.confidence) return other.confidence.compareTo(confidence)
+        if (window.startTime != other.window.startTime) return window.startTime.compareTo(other.window.startTime)
+        return (personID ?: -1).compareTo(other.personID ?: -1)
+    }
+
+    /** True when [other] belongs to a different track and overlaps heavily in both time and located pose space. */
+    fun suppresses(other: ClipFootprint): Boolean {
+        val myID = personID ?: return false
+        val otherID = other.personID ?: return false
+        if (myID == otherID) return false
+
+        val sharedStart = maxOf(window.startTime, other.window.startTime)
+        val sharedEnd = minOf(window.endTime, other.window.endTime)
+        val overlap = maxOf(0.0, sharedEnd - sharedStart)
+        val union = duration + other.duration - overlap
+        val minDuration = minOf(duration, other.duration)
+        val temporalIoU = if (union > 0.0) overlap / union else 0.0
+        val temporalContainment = if (minDuration > 0.0) overlap / minDuration else 0.0
+        if (temporalIoU < TEMPORAL_IOU_THRESHOLD && temporalContainment < TEMPORAL_CONTAINMENT_THRESHOLD) {
+            return false
+        }
+
+        val myBox = poseBox ?: return false
+        val otherBox = other.poseBox ?: return false
+        if (boxesOverlap(myBox, otherBox)) return true
+        val sharedMyBox = poseBox(inWindowFrames, from = sharedStart, to = sharedEnd)
+        val sharedOtherBox = poseBox(other.inWindowFrames, from = sharedStart, to = sharedEnd)
+        if (sharedMyBox != null && sharedOtherBox != null) {
+            return boxesOverlap(sharedMyBox, sharedOtherBox)
+        }
+        return false
+    }
+
+    companion object {
+        private const val TEMPORAL_IOU_THRESHOLD = 0.5
+        private const val TEMPORAL_CONTAINMENT_THRESHOLD = 0.7
+        private const val SPATIAL_IOU_THRESHOLD = 0.3
+        private const val SPATIAL_CONTAINMENT_THRESHOLD = 0.7
+        private const val SPATIAL_CONTAINMENT_MIN_IOU = 0.15
+
+        private fun boxesOverlap(first: NormalizedRect, second: NormalizedRect): Boolean {
+            val iou = PersonTracker.overlap(first, second)
+            if (iou >= SPATIAL_IOU_THRESHOLD) return true
+            return iou >= SPATIAL_CONTAINMENT_MIN_IOU && boxContainment(first, second) >= SPATIAL_CONTAINMENT_THRESHOLD
+        }
+
+        private fun poseBox(
+            frames: List<PoseFrameResult>,
+            from: TimeInterval? = null,
+            to: TimeInterval? = null,
+        ): NormalizedRect? {
+            val filtered = if (from != null && to != null) {
+                frames.filter { it.timestamp >= from && it.timestamp <= to }
+            } else {
+                frames
+            }
+            val points = CropRectCalculator.locatedPoints(filtered)
+            val first = points.firstOrNull() ?: return null
+            var minX = first.x.toFloat()
+            var maxX = first.x.toFloat()
+            var minY = first.y.toFloat()
+            var maxY = first.y.toFloat()
+            for (index in 1 until points.size) {
+                val x = points[index].x.toFloat()
+                val y = points[index].y.toFloat()
+                minX = minOf(minX, x)
+                maxX = maxOf(maxX, x)
+                minY = minOf(minY, y)
+                maxY = maxOf(maxY, y)
+            }
+            return NormalizedRect(minX = minX, maxX = maxX, minY = minY, maxY = maxY)
+        }
+
+        private fun boxContainment(first: NormalizedRect, second: NormalizedRect): Double {
+            val width = maxOf(0.0, (minOf(first.maxX, second.maxX) - maxOf(first.minX, second.minX)).toDouble())
+            val height = maxOf(0.0, (minOf(first.maxY, second.maxY) - maxOf(first.minY, second.minY)).toDouble())
+            val intersection = width * height
+            val smaller = minOf(
+                maxOf(0f, first.width).toDouble() * maxOf(0f, first.height).toDouble(),
+                maxOf(0f, second.width).toDouble() * maxOf(0f, second.height).toDouble(),
+            )
+            return if (smaller > 0.0) intersection / smaller else 0.0
+        }
     }
 }

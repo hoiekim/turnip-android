@@ -52,6 +52,28 @@ class RTMPoseTests {
     }
 
     @Test
+    fun rtmDetDecodeSuppressesNestedSubBoxesButKeepsOccludedBystander() {
+        // #0: full-body athlete [0, 0, 100, 200] (area 20,000, score 0.85)
+        // #1: shifted partial overlap [33, 0, 133, 200] (IoU = 0.504 > 0.45, containment = 0.67 <= 0.75) -> suppressed
+        // #2: nested leg sub-box [10, 120, 90, 200] (area 6,400, IoU = 0.32 <= 0.45, containment = 1.0 > 0.75)
+        //     -> suppressed as a sub-box of the same person
+        // #3: tiny occluded background bystander [40, 100, 55, 130] (area 450, containment = 1.0, IoU = 0.0225 <= 0.15)
+        //     -> kept because the IoU floor protects small background people
+        val boxes = listOf(
+            0f, 0f, 100f, 200f,
+            33f, 0f, 133f, 200f,
+            10f, 120f, 90f, 200f,
+            40f, 100f, 55f, 130f,
+        )
+        val scores = listOf(0.85f, 0.50f, 0.35f, 0.32f)
+        val kept = RTMDetDecoder.decode(boxes = boxes, scores = scores, letterboxRatio = 1.0)
+
+        assertEquals(2, kept.size)
+        assertEquals(0.85f, kept[0].score, 1e-6f)
+        assertEquals(0.32f, kept[1].score, 1e-6f)
+    }
+
+    @Test
     fun simCCBoxToCenterScaleAndDecodeRoundTrip() {
         val box = CGRect(CGPoint(100.0, 200.0), CGSize(80.0, 160.0))
         val geometry = SimCCDecoder.boxToCenterScale(box)
