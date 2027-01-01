@@ -102,6 +102,50 @@ class PersonTrackerTests {
         assertEquals(0.5, tracks[1].frames.firstOrNull()?.timestamp ?: -1.0, 1e-9)
     }
 
+    /**
+     * A tiny background bystander cannot link to a foreground athlete at the same spot when their box areas differ by
+     * more than `maximumAreaRatio`, preventing bystander tracks from hijacking a landing athlete (even when the
+     * smaller box overlaps by >= `minimumOverlap`).
+     */
+    @Test
+    fun testCrossScaleDetectionsDoNotLinkAcrossBystanderAndAthlete() {
+        // torso 0.05 vs 0.11 at the same center: IoU = 0.207 >= 0.15 and distance = 0,
+        // but area ratio = 4.84 > maximumAreaRatio (3.0), so neither overlap nor reach may link them.
+        val frames = listOf(
+            frame(0, listOf(fixture(PoseFixture.body(index = 0, hip = 0.5f to 0.5f, torso = 0.05f).keypoints))),
+            frame(1, listOf(fixture(PoseFixture.body(index = 1, hip = 0.5f to 0.5f, torso = 0.11f).keypoints))),
+        )
+
+        val tracks = PersonTracker().tracks(frames = frames, renderedPixelSize = size)
+
+        assertEquals(2, tracks.size)
+        assertEquals(listOf(1, 1), tracks.map { it.frames.size })
+    }
+
+    /**
+     * A track seen on the immediately preceding frame keeps its moving athlete instead of losing them to a stale track
+     * that vanished earlier at a higher-overlap position.
+     */
+    @Test
+    fun testActiveTrackBeatsStaleTrackAtDestination() {
+        // Frame 0: Track 0 at x = 0.50 (stale ghost) and Track 1 at x = 0.32 (active athlete).
+        // Frame 1: Track 0 disappears; Track 1 moves to x = 0.38 (IoU 0.25 with 0.32).
+        // Frame 2: Athlete moves to x = 0.45, which overlaps stale Track 0 (0.50, IoU 0.33) more than active
+        // Track 1 (0.38, IoU 0.18), yet stays on Track 1 because Track 1 is recent.
+        val frames = listOf(
+            frame(0, listOf(person(0, x = 0.50f), person(0, x = 0.32f))),
+            frame(1, listOf(person(1, x = 0.38f))),
+            frame(2, listOf(person(2, x = 0.45f))),
+        )
+
+        val tracks = PersonTracker().tracks(frames = frames, renderedPixelSize = size)
+
+        assertEquals(2, tracks.size)
+        assertEquals(1, tracks[0].frames.size)
+        assertEquals(3, tracks[1].frames.size)
+        assertEquals(listOf(0.32f, 0.38f, 0.45f), hipXs(tracks[1]))
+    }
+
     // Fixtures
 
     private fun person(index: Int, x: Float, y: Float = 0.5f): DetectedPerson =

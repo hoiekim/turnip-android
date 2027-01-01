@@ -36,6 +36,11 @@ data class PersonTracker(
      * what following everyone is for.
      */
     val maximumGap: TimeInterval = 1.0,
+    /**
+     * Maximum ratio between a track's last box area and a candidate detection's box area. Prevents a tiny background
+     * bystander from hijacking a foreground athlete (or vice versa) when their boxes touch or fall within reach.
+     */
+    val maximumAreaRatio: Double = 3.0,
 ) {
     /**
      * Every person found in [frames], in the order they first appeared. [renderedPixelSize] is what the
@@ -64,26 +69,41 @@ data class PersonTracker(
                 }
             }
             val live = open.indices.filter { !open[it].isClosed }
+            // Tracks seen on the immediately preceding frame match before stale tracks so a briefly-vanished bystander
+            // or ghost box cannot hijack an actively moving athlete.
+            val recent = live.filter { open[it].lastPosition == position - 1 }
+            val stale = live.filter { open[it].lastPosition < position - 1 }
             val claimedPeople = mutableSetOf<Int>()
             val claimedTracks = mutableSetOf<Int>()
 
-            fun claim(person: Int, track: Int) {
-                claimedPeople.add(person)
-                claimedTracks.add(track)
-                open[track].see(frame.people[person], position, frame.timestamp)
+            fun apply(candidates: List<Candidate>) {
+                for (match in candidates) {
+                    if (match.person !in claimedPeople && match.track !in claimedTracks) {
+                        claimedPeople.add(match.person)
+                        claimedTracks.add(match.track)
+                        open[match.track].see(frame.people[match.person], position, frame.timestamp)
+                    }
+                }
             }
 
-            for (match in overlapMatches(frame.people, live, open)) {
-                if (match.person !in claimedPeople && match.track !in claimedTracks) claim(match.person, match.track)
-            }
-            val unclaimedLive = live.filter { it !in claimedTracks }
-            val reach = reachMatches(frame, claimedPeople.toSet(), unclaimedLive, open, renderedPixelSize)
-            for (match in reach) {
-                if (match.person !in claimedPeople && match.track !in claimedTracks) claim(match.person, match.track)
-            }
+            apply(overlapMatches(frame.people, claimedPeople.toSet(), recent, open))
+            apply(overlapMatches(frame.people, claimedPeople.toSet(), stale, open))
+            apply(
+                reachMatches(
+                    frame, claimedPeople.toSet(), recent.filter { it !in claimedTracks }, open, renderedPixelSize,
+                ),
+            )
+            apply(
+                reachMatches(
+                    frame, claimedPeople.toSet(), stale.filter { it !in claimedTracks }, open, renderedPixelSize,
+                ),
+            )
+
             for (person in frame.people.indices) {
                 if (person in claimedPeople) continue
-                val track = OpenTrack(id = open.size, lastSeen = frame.timestamp, box = frame.people[person].box)
+                val track = OpenTrack(
+                    id = open.size, lastPosition = position, lastSeen = frame.timestamp, box = frame.people[person].box,
+                )
                 track.see(frame.people[person], position, frame.timestamp)
                 open.add(track)
             }
@@ -100,15 +120,21 @@ data class PersonTracker(
     )
 
     /**
-     * Person–track pairs whose boxes overlap enough, best first. Ties go to the later person and then the later track,
-     * which keeps the order fully determined.
+     * Unclaimed person–track pairs whose boxes overlap enough and have compatible area, best first. Ties go to the
+     * later person and then the later track, which keeps the order fully determined.
      */
-    private fun overlapMatches(people: List<DetectedPerson>, live: List<Int>, open: List<OpenTrack>): List<Candidate> {
+    private fun overlapMatches(
+        people: List<DetectedPerson>,
+        claimed: Set<Int>,
+        live: List<Int>,
+        open: List<OpenTrack>,
+    ): List<Candidate> {
         val candidates = mutableListOf<Candidate>()
         for (person in people.indices) {
+            if (person in claimed) continue
             for (track in live) {
                 val overlap = overlap(people[person].box, open[track].box)
-                if (overlap >= minimumOverlap) {
+                if (overlap >= minimumOverlap && areaRatio(people[person].box, open[track].box) <= maximumAreaRatio) {
                     candidates.add(Candidate(measure = overlap, person = person, track = track))
                 }
             }
@@ -118,7 +144,7 @@ data class PersonTracker(
         )
     }
 
-    /** Unclaimed person–track pairs within reach, nearest first. */
+    /** Unclaimed person–track pairs within reach and with compatible area, nearest first. */
     private fun reachMatches(
         frame: MultiPoseFrame,
         claimed: Set<Int>,
@@ -130,6 +156,7 @@ data class PersonTracker(
         for (person in frame.people.indices) {
             if (person in claimed) continue
             for (track in live) {
+                if (areaRatio(frame.people[person].box, open[track].box) > maximumAreaRatio) continue
                 val distance = distanceInBodySizes(frame.people[person].box, open[track].box, pixelSize)
                 if (distance <= reachBase + reachPerSecond * (frame.timestamp - open[track].lastSeen)) {
                     candidates.add(Candidate(measure = distance, person = person, track = track))
@@ -150,6 +177,19 @@ data class PersonTracker(
             val intersection = width * height
             val union = (first.width * first.height + second.width * second.height).toDouble() - intersection
             return if (union > 0) intersection / union else 0.0
+        }
+
+        /**
+         * Ratio of the larger box area to the smaller (`max / min`), or [Double.POSITIVE_INFINITY] when either box has
+         * non-positive area. Scaling an axis scales both areas alike, so frame-normalized boxes give the same ratio
+         * pixels would.
+         */
+        fun areaRatio(first: NormalizedRect, second: NormalizedRect): Double {
+            val firstArea = maxOf(0f, first.width).toDouble() * maxOf(0f, first.height).toDouble()
+            val secondArea = maxOf(0f, second.width).toDouble() * maxOf(0f, second.height).toDouble()
+            val smaller = minOf(firstArea, secondArea)
+            if (smaller <= 0.0) return Double.POSITIVE_INFINITY
+            return maxOf(firstArea, secondArea) / smaller
         }
 
         /**
@@ -177,6 +217,7 @@ private data class TimelineEntry(val frameIndex: Int, val timestamp: TimeInterva
  */
 private class OpenTrack(
     val id: Int,
+    var lastPosition: Int,
     var lastSeen: TimeInterval,
     var box: NormalizedRect,
 ) {
@@ -187,6 +228,7 @@ private class OpenTrack(
 
     fun see(person: DetectedPerson, position: Int, time: TimeInterval) {
         sightings[position] = person
+        lastPosition = position
         lastSeen = time
         box = person.box
     }

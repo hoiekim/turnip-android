@@ -8,6 +8,8 @@ import com.hoiekim.turnip.pose.PoseTrack
 import com.hoiekim.turnip.pose.fixture
 import com.hoiekim.turnip.settings.PersonMode
 import com.hoiekim.turnip.trickdetection.CropRectCalculator
+import com.hoiekim.turnip.trickdetection.NormalizedRect
+import com.hoiekim.turnip.trickdetection.TrickWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -96,6 +98,96 @@ class PersonModeDetectionTests {
         assertEquals(frames, detection.poseFrames(null))
         assertEquals("an unknown person falls back too", frames, detection.poseFrames(7))
         assertEquals(emptyList<Any>(), detection.poseFrames(3))
+    }
+
+    /**
+     * Duplicate clips from different tracks covering the same trick in both time and pose space collapse to the
+     * better-supported track, while simultaneous tricks by spatially separate people both survive.
+     */
+    @Test
+    fun testDeduplicateAcrossTracksSuppressesSameSpaceDuplicatesAndKeepsSeparatePeople() {
+        val athleteFrames = (0 until 40).map { index ->
+            PoseFixture.body(index = index, hip = 0.45f to 0.5f)
+        }
+        val fragmentFrames = (10 until 25).map { index ->
+            PoseFixture.body(index = index, hip = 0.47f to 0.51f)
+        }
+        val otherPersonFrames = (0 until 40).map { index ->
+            PoseFixture.body(index = index, hip = 0.85f to 0.5f)
+        }
+        val tracks = listOf(
+            PoseTrack(id = 0, frames = athleteFrames),
+            PoseTrack(id = 1, frames = fragmentFrames),
+            PoseTrack(id = 2, frames = otherPersonFrames),
+        )
+        val fullRect = NormalizedRect(minX = 0f, maxX = 1f, minY = 0f, maxY = 1f)
+        val clips = listOf(
+            ProcessedClip(
+                window = TrickWindow(startTime = 0.5, endTime = 3.5),
+                cropRect = fullRect, personID = 0, confidence = 0.72f,
+            ),
+            ProcessedClip(
+                window = TrickWindow(startTime = 1.0, endTime = 3.2),
+                cropRect = fullRect, personID = 1, confidence = 0.85f,
+            ),
+            ProcessedClip(
+                window = TrickWindow(startTime = 0.5, endTime = 3.5),
+                cropRect = fullRect, personID = 2, confidence = 0.70f,
+            ),
+        )
+
+        val deduplicated = ProcessingPipeline.deduplicateAcrossTracks(clips = clips, people = tracks)
+
+        assertEquals(listOf(0, 2), deduplicated.map { it.personID })
+    }
+
+    /** Two people tricking at the exact same time in separate regions of the frame each keep their own clip. */
+    @Test
+    fun testSimultaneousTricksByDistinctPeopleBothSurviveDetection() {
+        val motion = slide(start = 15)
+        val frames = (0 until 60).map { index ->
+            MultiPoseFrame(
+                frameIndex = index * 3, timestamp = index * PoseFixture.frameInterval,
+                people = listOf(
+                    DetectedPerson.fixture(PoseFixture.body(index = index, hip = 0.2f to motion[index]).keypoints),
+                    DetectedPerson.fixture(PoseFixture.body(index = index, hip = 0.8f to motion[index]).keypoints),
+                ),
+            )
+        }
+
+        val detection = pipeline.detect(frames, mode = PersonMode.everyone, renderedPixelSize = size)
+
+        assertEquals(2, detection.clips.size)
+        assertEquals(2, detection.people.size)
+        assertEquals(2, detection.clips.mapNotNull { it.personID }.toSet().size)
+    }
+
+    /**
+     * When two tracks overlap on the same moving athlete (for example, from duplicate detector boxes), end-to-end
+     * detection collapses them to a single clip and drops the redundant track from `people`.
+     */
+    @Test
+    fun testOverlappingDuplicateTracksCollapseToOneClipAndOnePerson() {
+        val motion = slide(start = 15)
+        val frames = (0 until 60).map { index ->
+            MultiPoseFrame(
+                frameIndex = index * 3, timestamp = index * PoseFixture.frameInterval,
+                people = listOf(
+                    DetectedPerson.fixture(
+                        PoseFixture.body(index = index, hip = 0.50f to motion[index]).keypoints, score = 0.9f,
+                    ),
+                    DetectedPerson.fixture(
+                        PoseFixture.body(index = index, hip = 0.52f to motion[index]).keypoints, score = 0.6f,
+                    ),
+                ),
+            )
+        }
+
+        val detection = pipeline.detect(frames, mode = PersonMode.everyone, renderedPixelSize = size)
+
+        assertEquals(1, detection.clips.size)
+        assertEquals(1, detection.people.size)
+        assertEquals(detection.people[0].id, detection.clips[0].personID)
     }
 
     // Fixtures
