@@ -38,13 +38,12 @@ path's:
 - **Photo and video permissions:** `READ_MEDIA_VIDEO` is declared as core use
   (Home is a grid of every video on the device, analyzed on-device).
   `READ_MEDIA_VISUAL_USER_SELECTED` gives Android 14's partial access.
-- **Foreground service permissions: none.** LiteRT merges
-  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC`, and Play asset
-  delivery its `ExtractionForegroundService` (type `dataSync`), for downloading
-  models as Play AI packs. The pose model ships in the app's assets and nothing
-  starts a foreground service, so `AndroidManifest.xml` removes all three
-  (`tools:node="remove"`), and Play asks for no foreground-service declaration.
-  A feature that needs one must put them back and declare it.
+- **Foreground service permissions: none.** WorkManager merges
+  `FOREGROUND_SERVICE` for long-running workers. Nothing starts a foreground
+  service, so `AndroidManifest.xml` removes it (`tools:node="remove"`), and no
+  library merges a foreground-service type, so Play asks for no
+  foreground-service declaration. A feature that needs one must put the
+  permission back and declare it.
 - **Ads: none. App access: everything without an account. Target audience:
   13 and over** (an under-13 group would bring in the Families policy).
 
